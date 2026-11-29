@@ -17,6 +17,8 @@ use crate::drive::{
 };
 
 use super::drive::*;
+use super::drive_folder_upload::{run_folder_upload_to, FolderUploadRequest};
+use crate::drive::DRIVE_FOLDER_MIME_TYPE;
 
 const SINGLE_PAGE_RESPONSE: &str =
     include_str!("../../tests/fixtures/drive/files_page_single.json");
@@ -2522,4 +2524,142 @@ async fn run_ls_name_search_with_folder_stays_in_that_folder() {
     .unwrap();
 
     assert!(String::from_utf8(out).unwrap().contains("folder-1"));
+}
+
+fn folder_upload_request(root: &std::path::Path, dry_run: bool) -> FolderUploadRequest {
+    let project = root.join("project");
+    std::fs::create_dir_all(project.join("sub")).unwrap();
+    std::fs::write(project.join("a.txt"), "aaa").unwrap();
+    std::fs::write(project.join("sub").join("b.txt"), "bb").unwrap();
+    FolderUploadRequest {
+        folder: crate::drive::scan_local_folder(&project).unwrap(),
+        destination: Some("dest-1".into()),
+        dry_run,
+        json: false,
+        quiet: false,
+    }
+}
+
+async fn mount_destination(server: &MockServer, mime_type: &str, children: serde_json::Value) {
+    Mock::given(method("GET"))
+        .and(path("/drive/v3/files/dest-1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": "dest-1",
+            "name": "Destination",
+            "mimeType": mime_type,
+            "modifiedTime": "2026-11-29T00:00:00.000Z"
+        })))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/drive/v3/files"))
+        .and(query_param("q", "'dest-1' in parents and trashed = false"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "files": children
+        })))
+        .mount(server)
+        .await;
+}
+
+async fn run_folder_upload(
+    server: &MockServer,
+    request: FolderUploadRequest,
+    state_path: &std::path::Path,
+) -> (anyhow::Result<()>, String, String) {
+    let store = MemoryStore::default();
+    store
+        .save_token("alice@example.com", &drive_token())
+        .unwrap();
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let files_url = format!("{}/drive/v3/files", server.uri());
+    let upload_url = format!("{}/upload/drive/v3/files", server.uri());
+    let result = run_folder_upload_to(
+        &test_config(),
+        &store,
+        None,
+        request,
+        &mut out,
+        &mut err,
+        Some(&files_url),
+        Some(&upload_url),
+        Some(state_path),
+    )
+    .await;
+    (
+        result,
+        String::from_utf8(out).unwrap(),
+        String::from_utf8(err).unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn run_folder_upload_dry_run_prints_a_table_and_a_summary() {
+    let server = MockServer::start().await;
+    mount_destination(&server, DRIVE_FOLDER_MIME_TYPE, serde_json::json!([])).await;
+    let temp = tempfile::tempdir().unwrap();
+
+    let (result, out, err) = run_folder_upload(
+        &server,
+        folder_upload_request(temp.path(), true),
+        &temp.path().join("state.json"),
+    )
+    .await;
+
+    result.unwrap();
+    assert_eq!(
+        out,
+        "STATUS\tTYPE\tPATH\tDETAIL\n\
+         would-create\tfolder\tproject\t\n\
+         would-create\tfile\tproject/a.txt\t\n\
+         would-create\tfolder\tproject/sub\t\n\
+         would-create\tfile\tproject/sub/b.txt\t\n"
+    );
+    assert_eq!(err, "Would create 4, skipped 0, failed 0\n");
+}
+
+#[tokio::test]
+async fn run_folder_upload_fails_when_any_item_failed() {
+    let server = MockServer::start().await;
+    mount_destination(
+        &server,
+        DRIVE_FOLDER_MIME_TYPE,
+        serde_json::json!([
+            {"id": "project-1", "name": "project", "mimeType": DRIVE_FOLDER_MIME_TYPE, "modifiedTime": "2026-11-29T00:00:00.000Z"},
+            {"id": "project-2", "name": "project", "mimeType": DRIVE_FOLDER_MIME_TYPE, "modifiedTime": "2026-11-29T00:00:00.000Z"}
+        ]),
+    )
+    .await;
+    let temp = tempfile::tempdir().unwrap();
+
+    let (result, out, err) = run_folder_upload(
+        &server,
+        folder_upload_request(temp.path(), false),
+        &temp.path().join("state.json"),
+    )
+    .await;
+
+    assert_eq!(result.unwrap_err().to_string(), "4 of 4 items failed");
+    assert_eq!(out.lines().count(), 5);
+    assert_eq!(err, "Created 0, skipped 0, failed 4\n");
+}
+
+#[tokio::test]
+async fn run_folder_upload_refuses_a_destination_that_is_not_a_folder() {
+    let server = MockServer::start().await;
+    mount_destination(&server, "application/pdf", serde_json::json!([])).await;
+    let temp = tempfile::tempdir().unwrap();
+
+    let (result, out, _) = run_folder_upload(
+        &server,
+        folder_upload_request(temp.path(), false),
+        &temp.path().join("state.json"),
+    )
+    .await;
+
+    assert_eq!(
+        result.unwrap_err().to_string(),
+        "Google Drive item dest-1 is not a folder (application/pdf)"
+    );
+    assert!(out.is_empty());
 }

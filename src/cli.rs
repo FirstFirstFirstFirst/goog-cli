@@ -372,13 +372,22 @@ pub enum DriveCommand {
         #[arg(long, short)]
         output: Option<String>,
     },
-    /// Upload a local file to Google Drive
+    /// Upload a local file, or a local folder with all its subfolders, to Google Drive
+    #[command(
+        after_help = "A folder upload recreates the folder tree in Drive. A Drive folder with the same name is reused and a Drive file with the same name is skipped, so running it again uploads only new files. It prints one row per item, a summary on stderr, and exits non-zero when any item failed."
+    )]
     Upload {
-        /// Local file path to upload
+        /// Local file or folder path to upload
         path: String,
-        /// Drive folder ID to upload into
+        /// Drive folder ID to upload into (defaults to My Drive)
         #[arg(long)]
         folder: Option<String>,
+        /// For a folder, list what would be created and skipped without uploading
+        #[arg(long)]
+        dry_run: bool,
+        /// For a folder, emit the result as one JSON object
+        #[arg(long)]
+        json: bool,
     },
     /// Replace a Drive file's content with a local file as a new version, keeping its ID and link
     Update {

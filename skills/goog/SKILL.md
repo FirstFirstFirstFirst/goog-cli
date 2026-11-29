@@ -35,7 +35,7 @@ Every reference is one jump from this file and is self-contained.
 - [Google Docs](references/docs.md): Create, copy, inspect, edit, style, compare, export, and visually verify documents.
 - [Google Sheets](references/sheets.md): Create, read, write, structure, format, and visually verify spreadsheets.
 - [Google Slides](references/slides.md): Plan, create, edit, inspect, render, and visually verify presentations.
-- [Google Drive](references/drive.md): List, browse, upload, replace file versions, download, convert Office files, create folders, and move files to trash.
+- [Google Drive](references/drive.md): List, browse, upload files and folders, replace file versions, download, convert Office files, create folders, and move files to trash.
 - [Google Calendar](references/calendar.md): Manage calendars, calendar-list entries, events, sharing rules, colors, and free-busy queries.
 
 Do not search for nested reference files.
@@ -65,7 +65,7 @@ Delete it when the headless or automated run no longer needs it.
 - `goog drive info` shows one item's parent folder IDs, shared drive ID and link.
 - `goog drive drives` lists the shared drives the account belongs to.
 - `goog drive download` downloads a Drive file.
-- `goog drive upload` uploads a local file.
+- `goog drive upload` uploads a local file, or a local folder with all its subfolders, skipping names that already exist.
 - `goog drive update` replaces an uploaded file's content with a new version and keeps its ID and link.
 - `goog drive revisions` lists the stored versions of an uploaded file.
 - `goog drive convert` performs Office Conversion from an uploaded DOCX or XLSX file to a Document or Spreadsheet.

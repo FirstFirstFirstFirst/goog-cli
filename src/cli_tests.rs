@@ -586,11 +586,30 @@ fn drive_upload_path_only() {
     let cli = parse(&["drive", "upload", "/tmp/file.pdf"]).unwrap();
     match cli.command {
         Command::Drive {
-            command: DriveCommand::Upload { path, folder },
+            command:
+                DriveCommand::Upload {
+                    path,
+                    folder,
+                    dry_run,
+                    json,
+                },
         } => {
             assert_eq!(path, "/tmp/file.pdf");
             assert!(folder.is_none());
+            assert!(!dry_run);
+            assert!(!json);
         }
+        _ => panic!("unexpected parse result"),
+    }
+}
+
+#[test]
+fn drive_upload_folder_with_dry_run_and_json() {
+    let cli = parse(&["drive", "upload", "/tmp/project", "--dry-run", "--json"]).unwrap();
+    match cli.command {
+        Command::Drive {
+            command: DriveCommand::Upload { dry_run, json, .. },
+        } => assert!(dry_run && json),
         _ => panic!("unexpected parse result"),
     }
 }

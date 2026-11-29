@@ -67,6 +67,27 @@ Confirm the local path exists and is the intended file.
 Use `--folder` to place the upload in a specific Drive folder.
 Read the returned resource information and verify the uploaded item with `goog drive ls`.
 
+## Upload a folder
+
+```bash
+goog drive upload /absolute/path/to/folder --folder FOLDER_ID --dry-run
+goog drive upload /absolute/path/to/folder --folder FOLDER_ID
+goog drive upload /absolute/path/to/folder --folder FOLDER_ID --json
+```
+
+When the path is a folder, the command creates a Drive folder with the same name inside `--folder` (My Drive when omitted) and recreates every subfolder and file below it.
+A Drive folder that already has the same name in the same parent is reused, and a Drive file that already has the same name is skipped and left unchanged.
+Running the same command again therefore uploads only the files that are new since the last run.
+Changed local files are not re-uploaded; replace one with `goog drive update FILE_ID PATH` using the ID from the skipped row.
+Two or more Drive folders with the same name in one parent are ambiguous, so that folder and everything below it fail.
+Symbolic links to folders are not followed, and unreadable local files and folders fail without stopping the rest.
+Run with `--dry-run` first: it reads Drive and prints `would-create`, `skipped` and `failed` rows without writing anything.
+The output is one tab-separated row per item with status (`created`, `would-create`, `skipped`, `failed`), type, path starting with the folder name, and the Drive ID or the error.
+`--json` emits one object with the destination, `dryRun`, the counts and an `items` array.
+A progress bar and a summary of created, skipped and failed items go to stderr.
+The command exits non-zero when any item failed; read the `failed` rows, fix the cause, and rerun the same command to upload only what is missing.
+`--dry-run` and `--json` apply only to folders.
+
 ## Replace a file with a new version
 
 ```bash
@@ -155,6 +176,7 @@ After moving the file to trash, verify that it no longer appears in the intended
 - The command ran against the intended account.
 - The exact file or folder ID was resolved before mutation.
 - Uploads, conversions, and folders were listed back from the intended parent.
+- A folder upload reported no `failed` rows, or every failed row was explained to the user.
 - Replaced files kept their ID, the re-download matches the local file, and `revisions` shows the previous version.
 - Downloads exist at the intended local destination and are readable.
 - Comment reads include the expected comment and nested replies.

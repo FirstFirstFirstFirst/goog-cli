@@ -200,6 +200,8 @@ goog drive ls --name "Meeting Notes" --type folders
 goog drive drives
 goog drive info FILE_ID
 goog drive upload ./report.pdf --folder FOLDER_ID
+goog drive upload ./photos --folder FOLDER_ID --dry-run
+goog drive upload ./photos --folder FOLDER_ID
 goog drive update FILE_ID ./report-v2.pdf --expect-modified-time 2026-01-31T09:15:00.000Z
 goog drive revisions FILE_ID
 goog drive move FILE_ID --to FOLDER_ID
@@ -217,6 +219,10 @@ goog drive comment-resolve FILE_ID --comment-id COMMENT_ID --text "Addressed."
 goog drive comment-delete FILE_ID --comment-id COMMENT_ID
 ```
 
+`drive upload` given a folder recreates its whole tree inside `--folder`, or in My Drive without it.
+A Drive folder with the same name is reused and a Drive file with the same name is skipped, so running it again uploads only new files.
+`--dry-run` lists what would be created and skipped without writing anything, and `--json` returns every item with its status and ID.
+A failed file does not stop the rest, and the command exits non-zero when any item failed.
 `drive update` uploads new content into an existing uploaded file, so its ID and links stay the same and Drive keeps the previous version.
 It keeps the Drive name and MIME type unless `--name` or `--mime-type` is given, and `--expect-modified-time` or `--expect-md5` refuses the update when someone changed the file since you last read it.
 `drive revisions` lists the stored versions of an uploaded file.
