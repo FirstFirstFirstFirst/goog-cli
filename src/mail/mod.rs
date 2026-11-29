@@ -3,6 +3,8 @@ pub mod draft;
 pub mod draft_reference;
 pub mod error;
 mod forward;
+pub mod label;
+pub mod mailbox;
 mod send;
 
 #[cfg(test)]
@@ -19,6 +21,13 @@ pub use draft::{
 pub use draft_reference::{draft_web_link, parse_draft_reference, DraftReference};
 pub use error::MailError;
 pub use forward::{get_forwarded_message, ForwardedMessage};
+pub use label::{
+    create_label, delete_label, find_label, get_label, label_name, list_labels, Label,
+    LabelDetails, LabelType, GMAIL_USER_URL,
+};
+pub use mailbox::{
+    change_target, get_target_messages, LabelChange, MailboxAction, MailboxTarget, TargetMessage,
+};
 pub use send::{
     ensure_sending_allowed, send_draft, send_message, SendDraftOptions, SendMessageOptions,
     SEND_MAIL_ENV_VAR,

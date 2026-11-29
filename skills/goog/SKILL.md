@@ -102,6 +102,9 @@ Read [Google Docs](references/docs.md) before Docs work.
 - `goog mail read-draft` reads one draft by draft ID or Gmail URL, with its recipients, subject, body, attachment names, thread ID and Gmail link.
 - `goog mail draft` creates a draft, creates a reply draft in a message's thread with `--reply-to` (add `--reply-all` to copy the other recipients), creates a forward with `--forward`, or edits an existing draft in place.
 - `goog mail discard-draft` discards a draft by draft ID or Gmail URL, as Discard draft does in Gmail. The draft cannot be recovered, so read it first and confirm it is the right one.
+- `goog mail labels` lists labels with their IDs, and `label-create` and `label-delete` create and delete labels. Deleting a label leaves its messages in place without that label.
+- `goog mail modify` adds and removes labels (`--add-label`, `--remove-label`, by ID or name), archives (`--archive`), and marks read or unread (`--read`, `--unread`) on one message, or on a whole thread with `--thread`.
+- `goog mail trash` moves a message or thread to Trash and `goog mail untrash` restores it. goog never deletes a message permanently.
 
 - `goog mail send` sends a new message, a reply, a reply all, a forward, or an existing draft by draft ID or Gmail URL. It takes the same flags as `goog mail draft`.
 
@@ -126,6 +129,16 @@ To edit an existing draft:
 4. Read the draft again with `goog mail read-draft DRAFT` and confirm the change, the untouched fields, and that the draft ID and thread ID did not change.
 
 Keep the subject of a reply draft unchanged, because Gmail drops a reply from its thread when the subject no longer matches.
+
+To change messages in the mailbox:
+
+1. Find the message ID with `goog mail list`, or use the message ID or Gmail URL the user gave.
+   For a thread, pass `--thread` with the thread ID or Gmail URL.
+2. Run the command with `--dry-run` first. It prints each affected message with its labels before and after, and changes nothing.
+3. Run it again without `--dry-run`. The output shows the labels Gmail reports after the change, so it can be undone with the opposite flags.
+
+Gmail removes INBOX when a message moves to Trash, and `goog mail untrash` does not add it back.
+Run `goog mail modify ID --add-label INBOX` afterwards to return a restored message to the Inbox.
 
 ### Sheets
 

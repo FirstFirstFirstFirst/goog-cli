@@ -544,6 +544,13 @@ goog mail send --to teammate@example.com --subject 'Status update' --body @./mes
 goog mail send --reply-to MESSAGE_ID --reply-all --body 'Thanks, I will review it today.'
 goog mail send --forward MESSAGE_ID --to lead@example.com --body 'FYI'
 goog mail send DRAFT_ID
+goog mail labels
+goog mail label-create 'Projects/Alpha'
+goog mail modify MESSAGE_ID --add-label 'Projects/Alpha' --archive --read --dry-run
+goog mail modify THREAD_ID --thread --unread
+goog mail trash MESSAGE_ID
+goog mail untrash MESSAGE_ID
+goog mail label-delete 'Projects/Alpha'
 goog mail download MESSAGE_ID ATTACHMENT_ID --output invoice.pdf
 ```
 
