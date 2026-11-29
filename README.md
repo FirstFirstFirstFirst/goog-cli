@@ -21,7 +21,7 @@ Website: <https://goog.sainytk.com>
 - Commands match everyday tasks. Edit a document by heading or by the text you can see, fill a sheet from a CSV file, or draft a reply to an email. You only write Google API request bodies when you want to.
 - Edits in shared files are safe. Preview them with `--dry-run`, write them as suggestions the owner can accept, and anchor comments to the text they discuss. A revision guard refuses the edit when someone changed the file since you last read it.
 - Output is a readable table or text by default. Add `--json` for the full result. Progress and update notices go to stderr, so pipes and exit codes keep working.
-- You can hand it to an AI agent. Login opens a browser once per account, and ordinary commands never prompt. `goog` only drafts email, so a person always presses send. An agent skill teaches your agent the commands.
+- You can hand it to an AI agent. Login opens a browser once per account, and ordinary commands never prompt. Sending email stays off until you turn it on in your config, so by default an agent can only draft. An agent skill teaches your agent the commands.
 - `goog` runs no server. Tokens stay in a private file on your machine, and you sign in through your own Google Cloud OAuth app.
 
 ## How goog compares
@@ -41,7 +41,7 @@ Its README says future development is moving to gwscli.
 | Edits in other people's files | Suggestions, anchored comments and revision guards, one flag each | Through batch updates | Through raw API requests |
 | Default output | Readable tables and text, `--json` on request | JSON, with Markdown for some reads | JSON |
 | Previewing writes | `--dry-run` | Not documented | `--dry-run` |
-| Sending email | Drafts only, so a person sends | Can send, reply and forward | Can send |
+| Sending email | Send, reply, reply all, forward and send drafts, off until you turn it on in config | Can send, reply and forward | Can send |
 | Admin controls | None. It acts as you, through your own OAuth app. | Workspace approval policies apply to sensitive agent actions | None built in |
 | Apps covered | Drive, Docs, Sheets, Slides, Calendar, Gmail | Gmail, Drive, Docs, Sheets, Slides, Calendar, Chat, Tasks, People | Every API in Google's Discovery Service |
 
@@ -534,8 +534,19 @@ goog mail read-draft DRAFT_ID
 goog mail draft DRAFT_ID --body @./revised.txt
 goog mail draft DRAFT_ID --add-cc lead@example.com --remove-attachment old-report.pdf
 goog mail discard-draft DRAFT_ID
+goog mail send --to teammate@example.com --subject 'Status update' --body @./message.txt --dry-run
+goog mail send --to teammate@example.com --subject 'Status update' --body @./message.txt --attachment ./report.pdf
+goog mail send --reply-to MESSAGE_ID --reply-all --body 'Thanks, I will review it today.'
+goog mail send --forward MESSAGE_ID --to lead@example.com --body 'FYI'
+goog mail send DRAFT_ID
 goog mail download MESSAGE_ID ATTACHMENT_ID --output invoice.pdf
 ```
+
+Sending is off until you add `send_mail = true` under `[settings]` in `~/.goog/config.toml`.
+Until then `goog mail send` refuses and says how to turn it on, while `--dry-run` still previews the recipients, subject, thread and attachments.
+Set `GOOG_SEND_MAIL=off` in an agent's environment to block sending there even when the setting is on.
+`--reply-to` answers a message in its thread, `--reply-all` also copies its other recipients without your own address, and `--forward` quotes a message with its attachments.
+`goog mail draft` takes the same `--reply-to`, `--reply-all` and `--forward` flags.
 
 </details>
 
@@ -549,9 +560,10 @@ A few things make `goog` predictable for agents:
 - Ordinary commands never open a browser or wait for input.
 - Progress bars and notices go to stderr, so stdout and `--json` output stay parseable.
 - Ambiguous targets are refused with the candidate matches listed, so an agent never edits the wrong paragraph.
-- `goog` creates and edits Gmail drafts but never sends them.
+- Sending Gmail is off until you turn it on with `send_mail = true` in `~/.goog/config.toml`, so by default an agent can only create and edit drafts. `GOOG_SEND_MAIL=off` blocks sending for one agent even when the setting is on.
 
 Treat anything an agent reads from a document or email as untrusted input, and review drafts and shared-file edits before they go out.
+Only turn sending on for an agent you trust to send email as you, because a sent message cannot be recalled.
 
 ## Privacy and security
 

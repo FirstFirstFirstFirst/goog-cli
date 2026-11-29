@@ -29,6 +29,7 @@ Each user brings their own OAuth app; a shared, Google-verified app may come lat
 Human-readable output is the default, and `--json` gives the full structured result for scripts and agents.
 Progress bars, update notices and other side output go to stderr and never change stdout, JSON validity or the exit status.
 Writes are predictable: ambiguous targets are refused, `--dry-run` previews the exact change, and revision guards stop an edit from overwriting someone else's newer one.
+Sending email is off until the person turns it on in their own config, so an agent can only draft unless its owner allows it, and an environment setting can block sending again for one agent.
 Work in other people's files respects their ownership: comments anchor to text, and edits can be written as suggestions for the owner to accept or reject.
 Errors name the account, the resource and the next command to run.
 The agent skill in `skills/goog` documents the same commands and adds no behavior the CLI lacks.

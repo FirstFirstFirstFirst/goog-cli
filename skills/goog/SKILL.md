@@ -100,11 +100,19 @@ Read [Google Docs](references/docs.md) before Docs work.
 - `goog mail download` downloads an attachment.
 - `goog mail drafts` lists drafts or searches them with a Gmail query.
 - `goog mail read-draft` reads one draft by draft ID or Gmail URL, with its recipients, subject, body, attachment names, thread ID and Gmail link.
-- `goog mail draft` creates a draft, creates a reply draft in a message's thread with `--reply-to`, or edits an existing draft in place.
+- `goog mail draft` creates a draft, creates a reply draft in a message's thread with `--reply-to` (add `--reply-all` to copy the other recipients), creates a forward with `--forward`, or edits an existing draft in place.
 - `goog mail discard-draft` discards a draft by draft ID or Gmail URL, as Discard draft does in Gmail. The draft cannot be recovered, so read it first and confirm it is the right one.
 
+- `goog mail send` sends a new message, a reply, a reply all, a forward, or an existing draft by draft ID or Gmail URL. It takes the same flags as `goog mail draft`.
+
 Run `goog mail draft --help` before creating or changing a draft.
-goog never sends mail; leave sending to the user.
+
+Sending is off until the user adds `send_mail = true` under `[settings]` in `~/.goog/config.toml`, and `GOOG_SEND_MAIL=off` blocks it again for one environment.
+Draft by default and leave sending to the user.
+Send only when the user asks you to send, and never turn sending on yourself or edit `~/.goog/config.toml` to do it.
+When `goog mail send` refuses, pass its message on to the user and offer a draft instead.
+Before sending, run the same command with `--dry-run` and confirm the To, Cc and Bcc recipients, the subject, the thread and the attachments.
+To send a draft the user reviewed, read it with `goog mail read-draft DRAFT` and then run `goog mail send DRAFT`.
 
 To edit an existing draft:
 
