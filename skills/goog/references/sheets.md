@@ -13,6 +13,7 @@
   - Copy tabs between spreadsheets
   - Structure and format
   - Controlled inputs
+  - Charts
   - Learn unfamiliar commands
 
 ## Required workflow
@@ -23,7 +24,7 @@
 4. Run `goog sheets --help` and the relevant nested `--help` command before the first mutation.
 5. Create or inspect the workbook.
 6. Write source data in bounded tables, then add formulas and formatting.
-7. Prefer high-level `goog sheets values` and `goog sheets sheet` commands over `batch-update`.
+7. Prefer high-level `goog sheets values`, `goog sheets sheet` and `goog sheets chart` commands over `batch-update`.
 8. Re-read important ranges after every write phase.
 9. Inspect metadata and grid data for formulas, formats, and sheet structure.
 10. Open the live workbook at 100% zoom and inspect each delivered tab in its normal reading position.
@@ -188,12 +189,36 @@ target/debug/goog sheets sheet data-validation-checkbox SPREADSHEET_ID SHEET_ID 
 target/debug/goog sheets sheet protect-range SPREADSHEET_ID SHEET_ID --start-row 0 --end-row 1 --start-column 0 --end-column 8 --description 'Protect headers'
 ```
 
+### Charts
+
+```bash
+target/debug/goog sheets chart create SPREADSHEET_ID --type column --range 'Sales!A1:C13' --title 'Monthly sales'
+target/debug/goog sheets chart create SPREADSHEET_ID --type pie --range 'Sales!A1:B6' --at 'Summary!B2'
+target/debug/goog sheets chart create SPREADSHEET_ID --type line --range 'Sales!A1:C13' --new-sheet --dry-run
+target/debug/goog sheets chart list SPREADSHEET_ID
+target/debug/goog sheets chart delete SPREADSHEET_ID CHART_ID
+```
+
+`--type` is `column`, `bar`, `line` or `pie`.
+The first column of `--range` holds the labels, and each further column becomes one series.
+A pie chart takes exactly two columns: labels and values.
+`--headers` sets how many top rows of `--range` hold series names (default 1).
+Without `--at` or `--new-sheet`, the chart floats beside the data, one column right of `--range`.
+`--at CELL` anchors the chart's top-left corner at that cell; `--new-sheet` puts it on its own chart Sheet.
+`create` prints the created chart as JSON, including `chartId`.
+`list` prints chart ID, Sheet title, chart type and title per line; `--json` adds `sheetId` and `ownSheet`.
+`delete` refuses an ID that is not a chart in the Spreadsheet.
+Deleting a chart that sits on its own chart Sheet also deletes that Sheet, as the browser does.
+`--dry-run` on `create` and `delete` prints the `spreadsheets.batchUpdate` body without sending it.
+For chart options these commands do not set (axis titles, stacking, colors, other chart types), use `batch-update` with `addChart` or `updateChartSpec`.
+
 ### Learn unfamiliar commands
 
 ```bash
 target/debug/goog sheets --help
 target/debug/goog sheets values --help
 target/debug/goog sheets sheet --help
+target/debug/goog sheets chart --help
 target/debug/goog sheets sheet number-format --help
 ```
 

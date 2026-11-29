@@ -399,6 +399,11 @@ goog sheets sheet clear-tab-color SPREADSHEET_ID 123456789
 goog sheets sheet hide SPREADSHEET_ID 123456789
 goog sheets sheet unhide SPREADSHEET_ID 123456789
 goog sheets sheet delete SPREADSHEET_ID 123456789
+goog sheets chart create SPREADSHEET_ID --type column --range 'Sales!A1:C13' --title "Monthly sales"
+goog sheets chart create SPREADSHEET_ID --type pie --range 'Sales!A1:B6' --at 'Summary!B2'
+goog sheets chart create SPREADSHEET_ID --type line --range 'Sales!A1:C13' --new-sheet --dry-run
+goog sheets chart list SPREADSHEET_ID
+goog sheets chart delete SPREADSHEET_ID CHART_ID
 goog sheets values get SPREADSHEET_ID 'Sheet1!A1:D10'
 goog sheets values get-cell SPREADSHEET_ID 'Sheet1!D2' --value-render-option formula
 goog sheets values get-row SPREADSHEET_ID 'Sheet1!A2:D2' --value-render-option formula

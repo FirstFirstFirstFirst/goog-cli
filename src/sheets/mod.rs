@@ -1,3 +1,9 @@
+pub(crate) mod a1;
+#[cfg(test)]
+mod a1_tests;
+pub(crate) mod chart;
+#[cfg(test)]
+mod chart_tests;
 pub mod error;
 
 pub use error::SheetsError;

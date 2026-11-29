@@ -11,11 +11,12 @@ use crate::auth::state::{
 };
 use crate::auth::testing::MemoryStore;
 use crate::cli::{
-    SheetsBorderEdge, SheetsBorderStyle, SheetsConditionalFormatCondition, SheetsDimension,
-    SheetsHorizontalAlignment, SheetsInsertDataOption, SheetsMergeType, SheetsNumberFormatType,
-    SheetsPasteOrientation, SheetsPasteType, SheetsSheetCommand, SheetsSortOrder,
-    SheetsTableInputFormat, SheetsTableOutputFormat, SheetsTextDirection, SheetsValueInputOption,
-    SheetsValueRenderOption, SheetsValuesCommand, SheetsVerticalAlignment, SheetsWrapStrategy,
+    SheetsBorderEdge, SheetsBorderStyle, SheetsChartCommand, SheetsChartType,
+    SheetsConditionalFormatCondition, SheetsDimension, SheetsHorizontalAlignment,
+    SheetsInsertDataOption, SheetsMergeType, SheetsNumberFormatType, SheetsPasteOrientation,
+    SheetsPasteType, SheetsSheetCommand, SheetsSortOrder, SheetsTableInputFormat,
+    SheetsTableOutputFormat, SheetsTextDirection, SheetsValueInputOption, SheetsValueRenderOption,
+    SheetsValuesCommand, SheetsVerticalAlignment, SheetsWrapStrategy,
 };
 use crate::sheets::SHEETS_SCOPE;
 
@@ -9127,4 +9128,237 @@ async fn run_values_clear_repeated_ranges_returns_clear_error_for_api_failure() 
         "bad batch clear request",
     );
     assert!(out.is_empty());
+}
+
+fn chart_metadata() -> serde_json::Value {
+    serde_json::json!({
+        "sheets": [
+            {
+                "properties": { "sheetId": 0, "title": "Sales" },
+                "charts": [
+                    { "chartId": 11, "spec": { "title": "Monthly", "basicChart": { "chartType": "COLUMN" } } }
+                ]
+            },
+            { "properties": { "sheetId": 42, "title": "Summary" } }
+        ]
+    })
+}
+
+async fn mount_chart_metadata(server: &MockServer) {
+    Mock::given(method("GET"))
+        .and(path("/sheets/v4/spreadsheets/spreadsheet-123"))
+        .and(wiremock::matchers::query_param(
+            "fields",
+            "sheets(properties(sheetId,title,sheetType),charts(chartId,spec))",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(chart_metadata()))
+        .expect(1)
+        .mount(server)
+        .await;
+}
+
+async fn run_chart(
+    server: &MockServer,
+    command: SheetsChartCommand,
+    output_json_by_default: bool,
+) -> anyhow::Result<String> {
+    let config = test_config();
+    let store = MemoryStore::default();
+    store
+        .save_token("alice@example.com", &sheets_write_token())
+        .unwrap();
+    let temp_dir = tempfile::tempdir().unwrap();
+    let state_path = temp_dir.path().join("state.toml");
+    let spreadsheets_url = spreadsheets_url(server);
+    let mut out = Vec::new();
+    charts::run_chart_unified_to(
+        charts::SheetsChartTarget {
+            config: &config,
+            store: &store,
+            account_override: None,
+            spreadsheets_url: Some(&spreadsheets_url),
+            state_path: Some(&state_path),
+        },
+        command,
+        output_json_by_default,
+        &mut out,
+    )
+    .await?;
+    Ok(String::from_utf8(out).unwrap())
+}
+
+fn chart_create_command(dry_run: bool) -> SheetsChartCommand {
+    SheetsChartCommand::Create {
+        spreadsheet_id: "spreadsheet-123".into(),
+        chart_type: SheetsChartType::Pie,
+        range: "Sales!A1:B6".into(),
+        title: Some("Share".into()),
+        headers: 1,
+        at: Some("Summary!B2".into()),
+        new_sheet: false,
+        dry_run,
+    }
+}
+
+fn expected_pie_chart_request() -> serde_json::Value {
+    let source = |column: i64| {
+        serde_json::json!({
+            "sourceRange": {
+                "sources": [{
+                    "sheetId": 0,
+                    "startRowIndex": 1,
+                    "endRowIndex": 6,
+                    "startColumnIndex": column,
+                    "endColumnIndex": column + 1
+                }]
+            }
+        })
+    };
+    serde_json::json!({
+        "requests": [{
+            "addChart": {
+                "chart": {
+                    "spec": {
+                        "title": "Share",
+                        "pieChart": {
+                            "legendPosition": "RIGHT_LEGEND",
+                            "domain": source(0),
+                            "series": source(1)
+                        }
+                    },
+                    "position": {
+                        "overlayPosition": {
+                            "anchorCell": { "sheetId": 42, "rowIndex": 1, "columnIndex": 1 }
+                        }
+                    }
+                }
+            }
+        }]
+    })
+}
+
+#[tokio::test]
+async fn chart_create_sends_add_chart_and_prints_created_chart() {
+    let server = MockServer::start().await;
+    mount_chart_metadata(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/sheets/v4/spreadsheets/spreadsheet-123:batchUpdate"))
+        .and(body_json(expected_pie_chart_request()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "spreadsheetId": "spreadsheet-123",
+            "replies": [{ "addChart": { "chart": { "chartId": 99, "spec": { "title": "Share" } } } }]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let output = run_chart(&server, chart_create_command(false), false)
+        .await
+        .unwrap();
+
+    assert_eq!(output, "{\"chartId\":99,\"spec\":{\"title\":\"Share\"}}\n");
+}
+
+#[tokio::test]
+async fn chart_create_dry_run_prints_request_without_writing() {
+    let server = MockServer::start().await;
+    mount_chart_metadata(&server).await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&server)
+        .await;
+
+    let output = run_chart(&server, chart_create_command(true), false)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&output).unwrap(),
+        expected_pie_chart_request()
+    );
+}
+
+#[tokio::test]
+async fn chart_list_prints_tab_separated_lines_or_json() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/sheets/v4/spreadsheets/spreadsheet-123"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(chart_metadata()))
+        .expect(2)
+        .mount(&server)
+        .await;
+    let list = |json| SheetsChartCommand::List {
+        spreadsheet_id: "spreadsheet-123".into(),
+        json,
+    };
+
+    assert_eq!(
+        run_chart(&server, list(false), false).await.unwrap(),
+        "11\tSales\tcolumn\tMonthly\n"
+    );
+    assert_eq!(
+        run_chart(&server, list(false), true).await.unwrap(),
+        "{\"chartId\":11,\"chartType\":\"column\",\"ownSheet\":false,\"sheetId\":0,\"sheetTitle\":\"Sales\",\"title\":\"Monthly\"}\n"
+    );
+}
+
+#[tokio::test]
+async fn chart_delete_refuses_unknown_chart_id() {
+    let server = MockServer::start().await;
+    mount_chart_metadata(&server).await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&server)
+        .await;
+
+    let error = run_chart(
+        &server,
+        SheetsChartCommand::Delete {
+            spreadsheet_id: "spreadsheet-123".into(),
+            chart_id: 99,
+            dry_run: false,
+        },
+        false,
+    )
+    .await
+    .unwrap_err();
+
+    assert!(error.to_string().contains("no chart with ID 99"));
+}
+
+#[tokio::test]
+async fn chart_delete_sends_delete_embedded_object() {
+    let server = MockServer::start().await;
+    mount_chart_metadata(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/sheets/v4/spreadsheets/spreadsheet-123:batchUpdate"))
+        .and(body_json(serde_json::json!({
+            "requests": [{ "deleteEmbeddedObject": { "objectId": 11 } }]
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "spreadsheetId": "spreadsheet-123",
+            "replies": [{}]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let output = run_chart(
+        &server,
+        SheetsChartCommand::Delete {
+            spreadsheet_id: "spreadsheet-123".into(),
+            chart_id: 11,
+            dry_run: false,
+        },
+        false,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        output,
+        "{\"replies\":[{}],\"spreadsheetId\":\"spreadsheet-123\"}\n"
+    );
 }
