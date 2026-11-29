@@ -1,3 +1,5 @@
+pub(super) mod charts;
+
 use std::future::Future;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -203,6 +205,18 @@ pub fn run<S: AccountStore>(
             &mut std::io::stdout(),
             None,
             None,
+        )),
+        SheetsCommand::Chart { command } => run_with_runtime(charts::run_chart_unified_to(
+            charts::SheetsChartTarget {
+                config,
+                store,
+                account_override,
+                spreadsheets_url: None,
+                state_path: None,
+            },
+            command,
+            output_json_by_default,
+            &mut std::io::stdout(),
         )),
         SheetsCommand::BatchUpdate {
             spreadsheet_id,

@@ -220,10 +220,14 @@ pub enum Command {
   goog sheets sheet delete-duplicates SPREADSHEET_ID SHEET_ID --range A1:D20
   goog sheets sheet trim-whitespace SPREADSHEET_ID SHEET_ID --range A1:D20
   goog sheets sheet protect-range SPREADSHEET_ID SHEET_ID --range A1:D20
+  goog sheets chart create SPREADSHEET_ID --type column --range 'Sheet1!A1:B6' --title TITLE
+  goog sheets chart list SPREADSHEET_ID
+  goog sheets chart delete SPREADSHEET_ID CHART_ID
 
 More commands:
   goog sheets values --help
-  goog sheets sheet --help")]
+  goog sheets sheet --help
+  goog sheets chart --help")]
     Sheets {
         #[command(subcommand)]
         command: SheetsCommand,
@@ -3952,6 +3956,18 @@ pub enum SheetsConditionalFormatCondition {
     CustomFormula,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum SheetsChartType {
+    /// Vertical bars, one series per data column
+    Column,
+    /// Horizontal bars, one series per data column
+    Bar,
+    /// Lines, one series per data column
+    Line,
+    /// Pie slices from one label column and one value column
+    Pie,
+}
+
 #[derive(Debug, Subcommand)]
 pub enum SheetsCommand {
     /// Create a new, blank Google Sheets Spreadsheet
@@ -4076,6 +4092,11 @@ Notes:
     Sheet {
         #[command(subcommand)]
         command: SheetsSheetCommand,
+    },
+    /// Create, list and delete charts in a Spreadsheet
+    Chart {
+        #[command(subcommand)]
+        command: SheetsChartCommand,
     },
     /// Apply a raw structural spreadsheet update request body
     #[command(after_long_help = "Request shape:
@@ -5310,6 +5331,82 @@ Example:
         spreadsheet_id: String,
         /// Google Sheets numeric sheetId for the tab to unhide
         sheet_id: i64,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SheetsChartCommand {
+    /// Create a basic column, bar, line or pie chart from a Range
+    #[command(after_long_help = "Data shape:
+  The first column of --range holds the labels (the chart domain).
+  Each further column becomes one data series; a pie chart takes exactly one value column.
+  The top --headers rows (default 1) hold the series names.
+
+Placement:
+  Without --at or --new-sheet, the chart floats beside the data, anchored at the top row one column right of --range.
+  --at CELL anchors the chart's top-left corner at that cell, on the named Sheet or the data's Sheet.
+  --new-sheet puts the chart on its own new chart Sheet.
+
+Output shape:
+  Prints the created chart as JSON, including chartId.
+  With --dry-run, prints the spreadsheets.batchUpdate request body without sending it.
+
+Examples:
+  goog sheets chart create SPREADSHEET_ID --type column --range 'Sales!A1:C13' --title \"Monthly sales\"
+  goog sheets chart create SPREADSHEET_ID --type pie --range 'Sales!A1:B6' --at 'Summary!B2'
+  goog sheets chart create SPREADSHEET_ID --type line --range 'Sales!A1:C13' --new-sheet --dry-run")]
+    Create {
+        /// Google Sheets Spreadsheet ID to update
+        spreadsheet_id: String,
+        /// Chart type
+        #[arg(long = "type", value_enum)]
+        chart_type: SheetsChartType,
+        /// Source data Range in A1 notation, such as Sheet1!A1:C10 (without a Sheet name, the first Sheet)
+        #[arg(long)]
+        range: String,
+        /// Chart title
+        #[arg(long)]
+        title: Option<String>,
+        /// Number of header rows at the top of --range
+        #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(i64).range(0..))]
+        headers: i64,
+        /// Cell in A1 notation where the chart's top-left corner goes, such as Summary!E2
+        #[arg(long, conflicts_with = "new_sheet")]
+        at: Option<String>,
+        /// Put the chart on its own new Sheet
+        #[arg(long)]
+        new_sheet: bool,
+        /// Print the request body without creating the chart
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// List the charts in a Spreadsheet with their chart IDs
+    #[command(after_long_help = "Output shape:
+  Prints one tab-separated line per chart: chart ID, Sheet title, chart type and chart title.
+  With --json, prints one JSON object per line with chartId, sheetId, sheetTitle, ownSheet, chartType and title.
+  ownSheet is true for a chart that sits on its own chart Sheet.")]
+    List {
+        /// Google Sheets Spreadsheet ID to read
+        spreadsheet_id: String,
+        /// Emit newline-delimited JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Delete a chart by its chart ID
+    #[command(
+        after_long_help = "Find chart IDs with `goog sheets chart list SPREADSHEET_ID`.
+An ID that is not a chart in the Spreadsheet is refused.
+A chart on its own chart Sheet is deleted together with that Sheet, as in the browser.
+With --dry-run, prints the spreadsheets.batchUpdate request body without sending it."
+    )]
+    Delete {
+        /// Google Sheets Spreadsheet ID to update
+        spreadsheet_id: String,
+        /// Chart ID to delete
+        chart_id: i64,
+        /// Print the request body without deleting the chart
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
