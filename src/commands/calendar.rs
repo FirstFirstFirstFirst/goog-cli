@@ -522,7 +522,6 @@ pub(super) async fn run_acl_command_to<S: AccountStore>(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_events_command_to<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
     command: CalendarEventsCommand,
@@ -560,33 +559,33 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
             let options = list_events_options(
                 calendar_id.clone(),
                 requested_result_count(limit, all).unwrap_or(DEFAULT_LIST_LIMIT),
-                time_min,
-                time_max,
-                time_zone,
-                query,
-                updated_min,
-                sync_token,
-                i_cal_uid,
-                private_extended_property,
-                shared_extended_property,
-                event_type
-                    .into_iter()
-                    .map(CalendarEventType::api_value)
-                    .map(str::to_string)
-                    .collect(),
-                max_attendees,
-                single_events,
-                show_deleted,
-                show_hidden_invitations,
-                order_by,
-                None,
+                EventsListFilter {
+                    time_min,
+                    time_max,
+                    time_zone,
+                    query,
+                    updated_min,
+                    sync_token,
+                    i_cal_uid,
+                    private_extended_properties: private_extended_property,
+                    shared_extended_properties: shared_extended_property,
+                    event_types: event_type
+                        .into_iter()
+                        .map(CalendarEventType::api_value)
+                        .map(str::to_string)
+                        .collect(),
+                    max_attendees,
+                    single_events,
+                    show_deleted,
+                    show_hidden_invitations,
+                    order_by,
+                },
                 base_url,
             );
             let target_resource_key = resource_key("calendar", &calendar_id);
-            let events =
-                collect_events_unified(ctx, &target_resource_key, options, limit, all, base_url)
-                    .await
-                    .context("failed to list Google Calendar events")?;
+            let events = collect_events_unified(ctx, &target_resource_key, options, limit, all)
+                .await
+                .context("failed to list Google Calendar events")?;
             if json {
                 write_ndjson(out, &events)
             } else {
@@ -671,7 +670,7 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
         } => {
             let request_body = match event {
                 Some(event) => read_request_body(&event, input, "Google Calendar event")?,
-                None => build_event_request_body(
+                None => build_event_request_body(EventFields {
                     summary,
                     start,
                     end,
@@ -680,13 +679,13 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
                     location,
                     description,
                     color_id,
-                    attendee,
+                    attendees: attendee,
                     recurrence,
-                    reminder,
+                    reminders: reminder,
                     no_reminders,
                     google_meet,
                     meet_request_id,
-                )?,
+                })?,
             };
             let options = write_event_options_insert(
                 calendar_id.clone(),
@@ -723,7 +722,7 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
         } => {
             let request_body = match event {
                 Some(event) => read_request_body(&event, input, "Google Calendar event")?,
-                None => build_event_request_body(
+                None => build_event_request_body(EventFields {
                     summary,
                     start,
                     end,
@@ -732,13 +731,13 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
                     location,
                     description,
                     color_id,
-                    attendee,
+                    attendees: attendee,
                     recurrence,
-                    reminder,
+                    reminders: reminder,
                     no_reminders,
-                    false,
-                    None,
-                )?,
+                    google_meet: false,
+                    meet_request_id: None,
+                })?,
             };
             let options = write_event_options_import(calendar_id.clone(), request_body, base_url);
             let target_resource_key = resource_key("calendar", &calendar_id);
@@ -773,7 +772,7 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
         } => {
             let request_body = match event {
                 Some(event) => read_request_body(&event, input, "Google Calendar event")?,
-                None => build_event_request_body(
+                None => build_event_request_body(EventFields {
                     summary,
                     start,
                     end,
@@ -782,13 +781,13 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
                     location,
                     description,
                     color_id,
-                    attendee,
+                    attendees: attendee,
                     recurrence,
-                    reminder,
+                    reminders: reminder,
                     no_reminders,
                     google_meet,
                     meet_request_id,
-                )?,
+                })?,
             };
             let options = write_event_options_update(
                 calendar_id.clone(),
@@ -830,7 +829,7 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
         } => {
             let request_body = match event {
                 Some(event) => read_request_body(&event, input, "Google Calendar event patch")?,
-                None => build_event_patch_body(
+                None => build_event_patch_body(EventFields {
                     summary,
                     start,
                     end,
@@ -839,13 +838,13 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
                     location,
                     description,
                     color_id,
-                    attendee,
+                    attendees: attendee,
                     recurrence,
-                    reminder,
+                    reminders: reminder,
                     no_reminders,
                     google_meet,
                     meet_request_id,
-                )?,
+                })?,
             };
             let options = write_event_options_patch(
                 calendar_id.clone(),
@@ -993,44 +992,21 @@ async fn collect_calendars<S: AccountStore>(
     Ok(items)
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn collect_events_unified<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     first_options: ListEventsOptions,
     limit: Option<u32>,
     all: bool,
-    base_url: Option<&str>,
 ) -> Result<Vec<serde_json::Value>, CalendarError> {
     let mut remaining = requested_result_count(limit, all);
     let mut page_token = None;
     let mut items = Vec::new();
 
     while let Some(page_size) = next_page_size(remaining) {
-        let options = list_events_options(
-            first_options.calendar_id.clone(),
-            page_size,
-            first_options.time_min.clone(),
-            first_options.time_max.clone(),
-            first_options.time_zone.clone(),
-            first_options.query.clone(),
-            first_options.updated_min.clone(),
-            first_options.sync_token.clone(),
-            first_options.i_cal_uid.clone(),
-            first_options.private_extended_properties.clone(),
-            first_options.shared_extended_properties.clone(),
-            first_options.event_types.clone(),
-            first_options.max_attendees,
-            first_options.single_events,
-            first_options.show_deleted,
-            first_options.show_hidden_invitations,
-            first_options
-                .order_by
-                .as_deref()
-                .and_then(CalendarEventsOrderBy::from_api_value),
-            page_token.take(),
-            base_url,
-        );
+        let mut options = first_options.clone();
+        options.max_results = page_size;
+        options.page_token = page_token.take();
         let page = run_with_calendar_unified_access(
             ctx,
             target_resource_key,
@@ -1061,7 +1037,6 @@ async fn collect_events_unified<S: AccountStore>(
     Ok(items)
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn collect_event_instances_unified<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
@@ -1114,7 +1089,6 @@ async fn collect_event_instances_unified<S: AccountStore>(
     Ok(items)
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn collect_acl<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
@@ -1580,10 +1554,8 @@ fn update_acl_options(
     options
 }
 
-#[allow(clippy::too_many_arguments)]
-fn list_events_options(
-    calendar_id: String,
-    page_size: u32,
+/// The filters `calendar events list` passes to the Calendar API.
+struct EventsListFilter {
     time_min: Option<String>,
     time_max: Option<String>,
     time_zone: Option<String>,
@@ -1599,9 +1571,31 @@ fn list_events_options(
     show_deleted: bool,
     show_hidden_invitations: bool,
     order_by: Option<CalendarEventsOrderBy>,
-    page_token: Option<String>,
+}
+
+fn list_events_options(
+    calendar_id: String,
+    page_size: u32,
+    filter: EventsListFilter,
     base_url: Option<&str>,
 ) -> ListEventsOptions {
+    let EventsListFilter {
+        time_min,
+        time_max,
+        time_zone,
+        query,
+        updated_min,
+        sync_token,
+        i_cal_uid,
+        private_extended_properties,
+        shared_extended_properties,
+        event_types,
+        max_attendees,
+        single_events,
+        show_deleted,
+        show_hidden_invitations,
+        order_by,
+    } = filter;
     let mut options =
         ListEventsOptions::new(calendar_id, page_size).with_single_events(single_events);
     options = options
@@ -1637,9 +1631,6 @@ fn list_events_options(
     }
     if let Some(order_by) = order_by {
         options = options.with_order_by(order_by.api_value());
-    }
-    if let Some(page_token) = page_token {
-        options = options.with_page_token(page_token);
     }
     if let Some(base_url) = base_url {
         options = options.with_base_url(base_url);
@@ -2075,8 +2066,9 @@ fn acl_rule_body(
     }))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn build_event_request_body(
+/// The event fields `calendar events create`, `update` and `patch` accept
+/// as flags.
+struct EventFields {
     summary: Option<String>,
     start: Option<String>,
     end: Option<String>,
@@ -2091,7 +2083,25 @@ fn build_event_request_body(
     no_reminders: bool,
     google_meet: bool,
     meet_request_id: Option<String>,
-) -> Result<serde_json::Value> {
+}
+
+fn build_event_request_body(fields: EventFields) -> Result<serde_json::Value> {
+    let EventFields {
+        summary,
+        start,
+        end,
+        time_zone,
+        all_day,
+        location,
+        description,
+        color_id,
+        attendees,
+        recurrence,
+        reminders,
+        no_reminders,
+        google_meet,
+        meet_request_id,
+    } = fields;
     let summary = summary.context("--summary is required unless --event is used")?;
     let start = start.context("--start is required unless --event is used")?;
     let end = end.context("--end is required unless --event is used")?;
@@ -2152,23 +2162,23 @@ fn build_event_request_body(
     Ok(serde_json::Value::Object(body))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn build_event_patch_body(
-    summary: Option<String>,
-    start: Option<String>,
-    end: Option<String>,
-    time_zone: Option<String>,
-    all_day: bool,
-    location: Option<String>,
-    description: Option<String>,
-    color_id: Option<String>,
-    attendees: Vec<String>,
-    recurrence: Vec<String>,
-    reminders: Vec<String>,
-    no_reminders: bool,
-    google_meet: bool,
-    meet_request_id: Option<String>,
-) -> Result<serde_json::Value> {
+fn build_event_patch_body(fields: EventFields) -> Result<serde_json::Value> {
+    let EventFields {
+        summary,
+        start,
+        end,
+        time_zone,
+        all_day,
+        location,
+        description,
+        color_id,
+        attendees,
+        recurrence,
+        reminders,
+        no_reminders,
+        google_meet,
+        meet_request_id,
+    } = fields;
     if all_day && start.is_none() && end.is_none() {
         anyhow::bail!("--all-day requires --start or --end when patching");
     }

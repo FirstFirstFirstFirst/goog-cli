@@ -641,7 +641,6 @@ pub(super) async fn run_move_to<S: AccountStore>(
     write_moved_file(out, &moved)
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_move_unified_to<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
     file_id: String,
@@ -725,7 +724,6 @@ pub(super) async fn run_upload_unified_to<S: AccountStore>(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_update_unified_to<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
     options: UpdateFileContentOptions,
@@ -778,7 +776,6 @@ fn write_updated_file(out: &mut impl Write, updated: &UpdatedFile, json: bool) -
     .context("failed to write output")
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_revisions_unified_to<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
     file_id: String,

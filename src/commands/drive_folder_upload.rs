@@ -45,7 +45,6 @@ struct FolderUploadOutput<'a> {
     items: &'a [FolderUploadItem],
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_folder_upload_to<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
     request: FolderUploadRequest,

@@ -2243,14 +2243,6 @@ impl CalendarEventsOrderBy {
             CalendarEventsOrderBy::Updated => "updated",
         }
     }
-
-    pub fn from_api_value(value: &str) -> Option<Self> {
-        match value {
-            "startTime" => Some(CalendarEventsOrderBy::StartTime),
-            "updated" => Some(CalendarEventsOrderBy::Updated),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]

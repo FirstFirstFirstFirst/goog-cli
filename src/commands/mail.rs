@@ -459,7 +459,6 @@ pub(super) async fn run_read_to<S: AccountStore>(
     write_message(&message, json, out)
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_read_unified_to<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
     message_id: String,
@@ -511,7 +510,6 @@ pub(super) async fn run_attachment_download_to<S: AccountStore>(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_attachment_download_unified_to<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
     message_id: String,

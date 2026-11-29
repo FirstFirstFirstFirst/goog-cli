@@ -1815,7 +1815,6 @@ pub(super) struct ExportMarkdownCommand {
     pub(super) output: Option<PathBuf>,
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_export_markdown_unified_to<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
     command: ExportMarkdownCommand,
@@ -2419,13 +2418,15 @@ pub(super) async fn run_create_header_to<S: AccountStore>(
     let change = prepare_create_header_change(&document_map, &command);
     apply_or_preview_created_segment(
         client,
-        command.document_id,
+        CreatedSegment {
+            document_id: command.document_id,
+            text: command.text.as_deref(),
+            reply_key: "createHeader",
+            id_key: "headerId",
+            dry_run: command.dry_run,
+            json: command.json,
+        },
         change,
-        command.text.as_deref(),
-        "createHeader",
-        "headerId",
-        command.dry_run,
-        command.json,
         out,
         documents_url,
     )
@@ -2443,13 +2444,15 @@ pub(super) async fn run_create_header_unified_to<S: AccountStore>(
     let change = prepare_create_header_change(&document_map, &command);
     apply_or_preview_created_segment_unified(
         ctx,
-        command.document_id,
+        CreatedSegment {
+            document_id: command.document_id,
+            text: command.text.as_deref(),
+            reply_key: "createHeader",
+            id_key: "headerId",
+            dry_run: command.dry_run,
+            json: command.json,
+        },
         change,
-        command.text.as_deref(),
-        "createHeader",
-        "headerId",
-        command.dry_run,
-        command.json,
         out,
         documents_url,
     )
@@ -2467,13 +2470,15 @@ pub(super) async fn run_create_footer_to<S: AccountStore>(
     let change = prepare_create_footer_change(&document_map, &command);
     apply_or_preview_created_segment(
         client,
-        command.document_id,
+        CreatedSegment {
+            document_id: command.document_id,
+            text: command.text.as_deref(),
+            reply_key: "createFooter",
+            id_key: "footerId",
+            dry_run: command.dry_run,
+            json: command.json,
+        },
         change,
-        command.text.as_deref(),
-        "createFooter",
-        "footerId",
-        command.dry_run,
-        command.json,
         out,
         documents_url,
     )
@@ -2491,33 +2496,48 @@ pub(super) async fn run_create_footer_unified_to<S: AccountStore>(
     let change = prepare_create_footer_change(&document_map, &command);
     apply_or_preview_created_segment_unified(
         ctx,
-        command.document_id,
+        CreatedSegment {
+            document_id: command.document_id,
+            text: command.text.as_deref(),
+            reply_key: "createFooter",
+            id_key: "footerId",
+            dry_run: command.dry_run,
+            json: command.json,
+        },
         change,
-        command.text.as_deref(),
-        "createFooter",
-        "footerId",
-        command.dry_run,
-        command.json,
         out,
         documents_url,
     )
     .await
 }
 
-#[cfg(test)]
-#[allow(clippy::too_many_arguments)]
-async fn apply_or_preview_created_segment<S: AccountStore>(
-    client: &AuthClient<'_, S>,
+/// A header or footer to create, with the reply and ID keys that name it
+/// in the Batch Update response and the text to put in it.
+struct CreatedSegment<'a> {
     document_id: String,
-    change: PreparedDocsChange,
-    text: Option<&str>,
-    reply_key: &str,
-    id_key: &str,
+    text: Option<&'a str>,
+    reply_key: &'static str,
+    id_key: &'static str,
     dry_run: bool,
     json: bool,
+}
+
+#[cfg(test)]
+async fn apply_or_preview_created_segment<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    segment: CreatedSegment<'_>,
+    change: PreparedDocsChange,
     out: &mut impl Write,
     documents_url: Option<&str>,
 ) -> Result<()> {
+    let CreatedSegment {
+        document_id,
+        text,
+        reply_key,
+        id_key,
+        dry_run,
+        json,
+    } = segment;
     if dry_run || text.is_none() {
         return apply_or_preview_docs_change(
             client,
@@ -2551,19 +2571,21 @@ async fn apply_or_preview_created_segment<S: AccountStore>(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn apply_or_preview_created_segment_unified<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
-    document_id: String,
+    segment: CreatedSegment<'_>,
     change: PreparedDocsChange,
-    text: Option<&str>,
-    reply_key: &str,
-    id_key: &str,
-    dry_run: bool,
-    json: bool,
     out: &mut impl Write,
     documents_url: Option<&str>,
 ) -> Result<()> {
+    let CreatedSegment {
+        document_id,
+        text,
+        reply_key,
+        id_key,
+        dry_run,
+        json,
+    } = segment;
     if dry_run || text.is_none() {
         return apply_or_preview_docs_change_unified(
             ctx,
@@ -3688,7 +3710,6 @@ pub(super) async fn run_export_pdf_to<S: AccountStore>(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_export_pdf_unified_to<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
     document_id: String,

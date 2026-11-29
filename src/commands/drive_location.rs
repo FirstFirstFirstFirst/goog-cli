@@ -20,7 +20,6 @@ use crate::drive::{
 const SHARED_DRIVES_TABLE_HEADER: &str = "NAME\tDRIVE ID";
 const EMPTY_VALUE: &str = "-";
 
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_info_unified_to<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
     file_id: String,
