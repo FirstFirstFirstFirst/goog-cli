@@ -564,6 +564,8 @@ goog mail modify MESSAGE_ID --add-label 'Projects/Alpha' --archive --read --dry-
 goog mail modify THREAD_ID --thread --unread
 goog mail trash MESSAGE_ID
 goog mail untrash MESSAGE_ID
+goog mail modify --query 'from:newsletter@example.com older_than:30d' --add-label 'Projects/Alpha' --archive --dry-run
+goog mail trash --query 'from:newsletter@example.com older_than:1y' --max-messages 400
 goog mail label-delete 'Projects/Alpha'
 goog mail download MESSAGE_ID ATTACHMENT_ID --output invoice.pdf
 ```
@@ -573,6 +575,11 @@ Until then `goog mail send` refuses and says how to turn it on, while `--dry-run
 Set `GOOG_SEND_MAIL=off` in an agent's environment to block sending there even when the setting is on.
 `--reply-to` answers a message in its thread, `--reply-all` also copies its other recipients without your own address, and `--forward` quotes a message with its attachments.
 `goog mail draft` takes the same `--reply-to`, `--reply-all` and `--forward` flags.
+
+`goog mail modify`, `trash` and `untrash` change one message, a whole thread with `--thread`, or every message matching a Gmail search with `--query`.
+A query change lists every match first and refuses when more than 50 messages match, unless `--max-messages` is raised to cover them; `--dry-run` shows the matches and the change without applying it.
+`goog mail untrash --query` searches Trash only.
+goog never deletes a message permanently.
 
 </details>
 

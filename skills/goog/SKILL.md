@@ -104,8 +104,8 @@ Read [Google Docs](references/docs.md) before Docs work.
 - `goog mail draft` creates a draft, creates a reply draft in a message's thread with `--reply-to` (add `--reply-all` to copy the other recipients), creates a forward with `--forward`, or edits an existing draft in place.
 - `goog mail discard-draft` discards a draft by draft ID or Gmail URL, as Discard draft does in Gmail. The draft cannot be recovered, so read it first and confirm it is the right one.
 - `goog mail labels` lists labels with their IDs, and `label-create` and `label-delete` create and delete labels. Deleting a label leaves its messages in place without that label.
-- `goog mail modify` adds and removes labels (`--add-label`, `--remove-label`, by ID or name), archives (`--archive`), and marks read or unread (`--read`, `--unread`) on one message, or on a whole thread with `--thread`.
-- `goog mail trash` moves a message or thread to Trash and `goog mail untrash` restores it. goog never deletes a message permanently.
+- `goog mail modify` adds and removes labels (`--add-label`, `--remove-label`, by ID or name), archives (`--archive`), and marks read or unread (`--read`, `--unread`) on one message, on a whole thread with `--thread`, or on every message matching a Gmail search with `--query`.
+- `goog mail trash` moves a message, a thread or every `--query` match to Trash and `goog mail untrash` restores them. goog never deletes a message permanently.
 
 - `goog mail send` sends a new message, a reply, a reply all, a forward, or an existing draft by draft ID or Gmail URL. It takes the same flags as `goog mail draft`.
 
@@ -140,6 +140,19 @@ To change messages in the mailbox:
 
 Gmail removes INBOX when a message moves to Trash, and `goog mail untrash` does not add it back.
 Run `goog mail modify ID --add-label INBOX` afterwards to return a restored message to the Inbox.
+
+To change every message matching a Gmail search:
+
+1. Run `goog mail modify --query QUERY` (or `trash --query`, `untrash --query`) with the change flags and `--dry-run`.
+   It lists every matching message and the change, and changes nothing.
+   Like Gmail search, a query skips Trash and Spam unless it says `in:trash` or `in:spam`; `untrash --query` searches Trash only.
+2. Show the user the match count and confirm the matches are the intended ones.
+3. Run it again without `--dry-run`.
+   When more than 50 messages match, goog refuses and names the count; pass `--max-messages N` with that count only after the user agreed to change that many.
+4. Undo with the opposite flags and the same query, for example `--add-label INBOX` after `--archive`, or `untrash --query` after `trash --query`.
+   Undo a label added by the change with `--remove-label` on a query that names that label, since the original query may no longer match.
+
+A query change applies to the matching messages only, so other messages in their threads keep their labels.
 
 ### Sheets
 

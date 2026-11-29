@@ -9,9 +9,7 @@ use crate::auth::client::AuthClient;
 use crate::auth::config::{Config, OAuthAppConfig, OAuthAppType, SettingsConfig};
 use crate::auth::testing::MemoryStore;
 use crate::cli::{Cli, Command, MailCommand, MailboxCommand, MailboxTargetArgs};
-use crate::mail::{
-    find_label, Label, LabelChange, LabelType, MailboxAction, MailboxTarget, GMAIL_SCOPE,
-};
+use crate::mail::{find_label, Label, LabelChange, LabelType, MailboxAction, GMAIL_SCOPE};
 
 use super::mail_mailbox::*;
 
@@ -87,8 +85,10 @@ async fn mount_labels(server: &MockServer) {
 
 fn target_args(id: &str, thread: bool, dry_run: bool) -> MailboxTargetArgs {
     MailboxTargetArgs {
-        id: id.into(),
+        id: Some(id.into()),
         thread,
+        query: None,
+        max_messages: None,
         dry_run,
         json: false,
     }
@@ -193,7 +193,7 @@ fn cli_parses_mailbox_commands() {
             read,
             ..
         } => {
-            assert_eq!(target.id, "message-123");
+            assert_eq!(target.id.as_deref(), Some("message-123"));
             assert!(archive && read && target.dry_run && !target.thread);
         }
         other => panic!("unexpected command: {other:?}"),
@@ -214,7 +214,7 @@ fn cli_parses_mailbox_commands() {
 #[test]
 fn change_headline_names_labels_and_trash() {
     let labels = catalog();
-    let target = MailboxTarget::Thread("thread-123".into());
+    let target = "thread thread-123";
     let change = LabelChange::resolve(
         &[
             MailboxAction::AddLabel("Label_1".into()),
@@ -224,12 +224,12 @@ fn change_headline_names_labels_and_trash() {
     )
     .unwrap();
     assert_eq!(
-        change_headline(&change, &target, &labels, true),
+        change_headline(&change, target, &labels, true),
         "Would modify thread thread-123: add Projects/Alpha; remove INBOX"
     );
     let trash = LabelChange::resolve(&[MailboxAction::Trash], &labels).unwrap();
     assert_eq!(
-        change_headline(&trash, &target, &labels, false),
+        change_headline(&trash, target, &labels, false),
         "Moved thread thread-123 to Trash"
     );
 }
@@ -427,6 +427,7 @@ async fn run_change_modifies_one_message() {
         &client,
         &target_args("message-123", false, false),
         &actions,
+        true,
         &mut out,
         Some(&user_url(&server)),
     )
@@ -470,6 +471,7 @@ async fn run_change_dry_run_previews_a_thread_without_changing_it() {
         &client,
         &args,
         &[MailboxAction::Trash],
+        true,
         &mut out,
         Some(&user_url(&server)),
     )
@@ -532,6 +534,7 @@ async fn run_change_uses_the_trash_and_untrash_endpoints() {
         &client,
         &args,
         &[MailboxAction::Trash],
+        true,
         &mut out,
         Some(&url),
     )
@@ -546,6 +549,7 @@ async fn run_change_uses_the_trash_and_untrash_endpoints() {
         &client,
         &args,
         &[MailboxAction::Untrash],
+        true,
         &mut out,
         Some(&url),
     )
