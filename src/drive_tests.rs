@@ -2050,3 +2050,294 @@ async fn list_revisions_returns_every_page_oldest_first() {
     assert_eq!(revisions[0].md5_checksum.as_deref(), Some("md5-1"));
     assert!(revisions[1].keep_forever);
 }
+
+fn folder_upload_tree() -> tempfile::TempDir {
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("project");
+    std::fs::create_dir_all(project.join("sub")).unwrap();
+    std::fs::write(project.join("a.txt"), "aaa").unwrap();
+    std::fs::write(project.join("b.txt"), "bbbb").unwrap();
+    std::fs::write(project.join("sub").join("c.txt"), "cc").unwrap();
+    temp
+}
+
+fn children_page(files: serde_json::Value) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(serde_json::json!({ "files": files }))
+}
+
+async fn mount_children(server: &MockServer, folder_id: &str, files: serde_json::Value) {
+    Mock::given(method("GET"))
+        .and(path("/drive/v3/files"))
+        .and(query_param(
+            "q",
+            format!("'{folder_id}' in parents and trashed = false"),
+        ))
+        .respond_with(children_page(files))
+        .expect(1)
+        .mount(server)
+        .await;
+}
+
+fn drive_child(id: &str, name: &str, mime_type: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": id,
+        "name": name,
+        "parents": ["placeholder-parent"],
+        "mimeType": mime_type,
+        "modifiedTime": "2026-11-29T00:00:00.000Z"
+    })
+}
+
+fn folder_upload_options(server: &MockServer, root: &std::path::Path) -> FolderUploadOptions {
+    let folder = scan_local_folder(&root.join("project")).unwrap();
+    FolderUploadOptions::new(folder, "dest-1")
+        .with_files_url(format!("{}/drive/v3/files", server.uri()))
+        .with_upload_url(format!("{}/upload/drive/v3/files", server.uri()))
+}
+
+fn item_summary(items: &[FolderUploadItem]) -> Vec<(String, FolderUploadStatus, Option<String>)> {
+    items
+        .iter()
+        .map(|item| (item.path.clone(), item.status, item.id.clone()))
+        .collect()
+}
+
+#[tokio::test]
+async fn upload_folder_reuses_existing_folders_skips_existing_files_and_uploads_the_rest() {
+    let server = MockServer::start().await;
+    mount_children(
+        &server,
+        "dest-1",
+        serde_json::json!([drive_child(
+            "existing-project",
+            "project",
+            DRIVE_FOLDER_MIME_TYPE
+        )]),
+    )
+    .await;
+    mount_children(
+        &server,
+        "existing-project",
+        serde_json::json!([
+            drive_child("existing-a", "a.txt", "text/plain"),
+            drive_child("other-sub", "sub", "text/plain")
+        ]),
+    )
+    .await;
+    Mock::given(method("POST"))
+        .and(path("/drive/v3/files"))
+        .and(body_json(serde_json::json!({
+            "name": "sub",
+            "mimeType": DRIVE_FOLDER_MIME_TYPE,
+            "parents": ["existing-project"]
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": "new-sub",
+            "webViewLink": "https://drive.google.com/drive/folders/new-sub"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/upload/drive/v3/files"))
+        .and(BodyContains(br#""name":"b.txt""#))
+        .and(BodyContains(br#""parents":["existing-project"]"#))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": "new-b",
+            "webViewLink": "https://drive.google.com/file/d/new-b/view"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/upload/drive/v3/files"))
+        .and(BodyContains(br#""name":"c.txt""#))
+        .and(BodyContains(br#""parents":["new-sub"]"#))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": "new-c",
+            "webViewLink": "https://drive.google.com/file/d/new-c/view"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let temp = folder_upload_tree();
+    let store = MemoryStore::default();
+    let client = test_client(&store);
+    let options = folder_upload_options(&server, temp.path());
+    let mut finished = Vec::new();
+
+    let items = upload_folder(&client, &options, |event| {
+        if let FolderUploadEvent::Item(item) = event {
+            finished.push(item.path.clone());
+        }
+    })
+    .await
+    .unwrap();
+
+    use FolderUploadStatus::{Created, Skipped};
+    assert_eq!(
+        item_summary(&items),
+        vec![
+            ("project".into(), Skipped, Some("existing-project".into())),
+            ("project/a.txt".into(), Skipped, Some("existing-a".into())),
+            ("project/b.txt".into(), Created, Some("new-b".into())),
+            ("project/sub".into(), Created, Some("new-sub".into())),
+            ("project/sub/c.txt".into(), Created, Some("new-c".into())),
+        ]
+    );
+    assert_eq!(items[2].size, Some(4));
+    assert_eq!(finished.len(), items.len());
+}
+
+#[tokio::test]
+async fn upload_folder_dry_run_reads_drive_but_writes_nothing() {
+    let server = MockServer::start().await;
+    mount_children(
+        &server,
+        "dest-1",
+        serde_json::json!([drive_child(
+            "existing-project",
+            "project",
+            DRIVE_FOLDER_MIME_TYPE
+        )]),
+    )
+    .await;
+    mount_children(
+        &server,
+        "existing-project",
+        serde_json::json!([drive_child("existing-a", "a.txt", "text/plain")]),
+    )
+    .await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(0)
+        .mount(&server)
+        .await;
+
+    let temp = folder_upload_tree();
+    let store = MemoryStore::default();
+    let client = test_client(&store);
+    let options = folder_upload_options(&server, temp.path()).with_dry_run(true);
+
+    let items = upload_folder(&client, &options, |_| {}).await.unwrap();
+
+    use FolderUploadStatus::{Skipped, WouldCreate};
+    assert_eq!(
+        item_summary(&items),
+        vec![
+            ("project".into(), Skipped, Some("existing-project".into())),
+            ("project/a.txt".into(), Skipped, Some("existing-a".into())),
+            ("project/b.txt".into(), WouldCreate, None),
+            ("project/sub".into(), WouldCreate, None),
+            ("project/sub/c.txt".into(), WouldCreate, None),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn upload_folder_fails_a_folder_with_duplicate_drive_names_and_its_contents() {
+    let server = MockServer::start().await;
+    mount_children(
+        &server,
+        "dest-1",
+        serde_json::json!([
+            drive_child("project-1", "project", DRIVE_FOLDER_MIME_TYPE),
+            drive_child("project-2", "project", DRIVE_FOLDER_MIME_TYPE)
+        ]),
+    )
+    .await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(0)
+        .mount(&server)
+        .await;
+
+    let temp = folder_upload_tree();
+    let store = MemoryStore::default();
+    let client = test_client(&store);
+    let options = folder_upload_options(&server, temp.path());
+
+    let items = upload_folder(&client, &options, |_| {}).await.unwrap();
+
+    assert_eq!(items.len(), 5);
+    assert!(items
+        .iter()
+        .all(|item| item.status == FolderUploadStatus::Failed));
+    assert_eq!(
+        items[0].error.as_deref(),
+        Some("2 Drive folders have this name; rename or remove all but one")
+    );
+    assert_eq!(
+        items[4].error.as_deref(),
+        Some("parent folder was not uploaded")
+    );
+}
+
+#[tokio::test]
+async fn upload_folder_keeps_going_after_a_file_fails() {
+    let server = MockServer::start().await;
+    mount_children(&server, "dest-1", serde_json::json!([])).await;
+    Mock::given(method("POST"))
+        .and(path("/drive/v3/files"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": "new-folder",
+            "webViewLink": "https://drive.google.com/drive/folders/new-folder"
+        })))
+        .expect(2)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/upload/drive/v3/files"))
+        .and(BodyContains(br#""name":"a.txt""#))
+        .respond_with(ResponseTemplate::new(500).set_body_string("backend error"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/upload/drive/v3/files"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": "new-file",
+            "webViewLink": "https://drive.google.com/file/d/new-file/view"
+        })))
+        .expect(2)
+        .mount(&server)
+        .await;
+
+    let temp = folder_upload_tree();
+    let store = MemoryStore::default();
+    let client = test_client(&store);
+    let options = folder_upload_options(&server, temp.path());
+
+    let items = upload_folder(&client, &options, |_| {}).await.unwrap();
+
+    let statuses = items.iter().map(|item| item.status).collect::<Vec<_>>();
+    use FolderUploadStatus::{Created, Failed};
+    assert_eq!(statuses, vec![Created, Failed, Created, Created, Created]);
+    assert!(items[1].error.as_deref().unwrap().contains("backend error"));
+}
+
+#[cfg(unix)]
+#[test]
+fn scan_local_folder_sorts_entries_and_marks_unreadable_ones() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = folder_upload_tree();
+    let project = temp.path().join("project");
+    let locked = project.join("locked.txt");
+    std::fs::write(&locked, "secret").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+
+    let folder = scan_local_folder(&project).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    let names = folder
+        .entries
+        .iter()
+        .map(|entry| entry.name().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(names, vec!["a.txt", "b.txt", "locked.txt", "sub"]);
+    assert!(matches!(folder.entries[2], LocalEntry::Unreadable(_)));
+    assert_eq!(folder.file_count(), 3);
+    assert_eq!(folder.total_bytes(), 9);
+}

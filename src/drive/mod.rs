@@ -1,8 +1,15 @@
 pub mod error;
+mod folder_upload;
+mod local_tree;
 mod metadata;
 mod shared_drives;
 
 pub use error::DriveError;
+pub use folder_upload::{
+    upload_folder, FolderUploadEvent, FolderUploadItem, FolderUploadItemKind, FolderUploadOptions,
+    FolderUploadStatus,
+};
+pub use local_tree::{scan_local_folder, LocalEntry, LocalFile, LocalFolder, UnreadableEntry};
 pub use metadata::{get_file_metadata, DriveFileMetadata, FileMetadataOptions};
 pub use shared_drives::{list_shared_drives, ListSharedDrivesOptions, SharedDrive};
 
@@ -456,7 +463,6 @@ impl CreateFileOptions {
         }
     }
 
-    #[cfg(test)]
     pub(super) fn with_files_url(mut self, files_url: impl Into<String>) -> Self {
         self.files_url = files_url.into();
         self

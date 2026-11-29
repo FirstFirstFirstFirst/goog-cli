@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 use indicatif::{ProgressBar, ProgressStyle};
 use serde::Serialize;
 
+use super::drive_folder_upload::{run_folder_upload_to, FolderUploadRequest};
 use crate::auth::account::AccountStore;
 use crate::auth::client::AuthClient;
 use crate::auth::config::Config;
@@ -15,14 +16,14 @@ use crate::auth::unified_access::{AccessFuture, UnifiedAccess};
 use crate::cli::{DriveCommand, DriveListType, DriveOfficeConversionTarget};
 use crate::drive::{
     convert_office_file, create_comment, create_comment_reply, create_file, delete_comment,
-    download, list_comments, list_files, list_revisions, move_file, resolve_comment, trash_file,
-    update_comment, update_file_content, upload, CreateCommentOptions, CreateCommentReplyOptions,
-    CreateFileOptions, CreatedFile, CreatedFileKind, DeleteCommentOptions, DownloadFileOptions,
-    DownloadedFile, DriveComment, DriveCommentReply, DriveError, DriveFile,
-    DriveFileOperationOptions, DriveRevision, ListCommentsOptions, ListFilesOptions,
-    MoveFileOptions, MovedFile, OfficeConversionOptions, OfficeConversionResult,
-    OfficeConversionTarget, ResolveCommentOptions, UpdateCommentOptions, UpdateFileContentOptions,
-    UpdatedFile, UploadFileOptions, UploadedFile, DRIVE_FOLDER_MIME_TYPE,
+    download, list_comments, list_files, list_revisions, move_file, resolve_comment,
+    scan_local_folder, trash_file, update_comment, update_file_content, upload,
+    CreateCommentOptions, CreateCommentReplyOptions, CreateFileOptions, CreatedFile,
+    CreatedFileKind, DeleteCommentOptions, DownloadFileOptions, DownloadedFile, DriveComment,
+    DriveCommentReply, DriveError, DriveFile, DriveFileOperationOptions, DriveRevision,
+    ListCommentsOptions, ListFilesOptions, MoveFileOptions, MovedFile, OfficeConversionOptions,
+    OfficeConversionResult, OfficeConversionTarget, ResolveCommentOptions, UpdateCommentOptions,
+    UpdateFileContentOptions, UpdatedFile, UploadFileOptions, UploadedFile, DRIVE_FOLDER_MIME_TYPE,
 };
 
 const DEFAULT_LIST_LIMIT: u32 = 50;
@@ -161,15 +162,47 @@ pub fn run<S: AccountStore>(
                 None,
             ))
         }
-        DriveCommand::Upload { path, folder } => {
+        DriveCommand::Upload {
+            path,
+            folder,
+            dry_run,
+            json,
+        } => {
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            let path = PathBuf::from(path);
+            if path.is_dir() {
+                let request = FolderUploadRequest {
+                    folder: scan_local_folder(&path).with_context(|| {
+                        format!("failed to read local folder: {}", path.display())
+                    })?,
+                    destination: folder,
+                    dry_run,
+                    json: should_emit_json(json, output_json_by_default),
+                    quiet,
+                };
+                return runtime.block_on(run_folder_upload_to(
+                    config,
+                    store,
+                    account_override,
+                    request,
+                    &mut std::io::stdout(),
+                    &mut std::io::stderr(),
+                    None,
+                    None,
+                    None,
+                ));
+            }
+            anyhow::ensure!(
+                !dry_run && !json,
+                "--dry-run and --json apply only when uploading a folder"
+            );
             if folder.is_some() {
                 runtime.block_on(run_upload_unified_to(
                     config,
                     store,
                     account_override,
-                    PathBuf::from(path),
+                    path,
                     folder,
                     quiet,
                     &mut std::io::stdout(),
@@ -180,7 +213,7 @@ pub fn run<S: AccountStore>(
                 let client = AuthClient::from_config(config.clone(), store, account_override)?;
                 runtime.block_on(run_upload_to(
                     &client,
-                    PathBuf::from(path),
+                    path,
                     None,
                     quiet,
                     &mut std::io::stdout(),

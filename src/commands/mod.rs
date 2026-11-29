@@ -2,6 +2,7 @@ pub mod auth;
 pub mod calendar;
 pub mod docs;
 pub mod drive;
+mod drive_folder_upload;
 mod drive_location;
 pub mod mail;
 pub mod sheets;
