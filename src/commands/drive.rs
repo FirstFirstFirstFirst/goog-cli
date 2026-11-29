@@ -572,8 +572,7 @@ async fn run_resource_list_command_to<S: AccountStore>(
 ) -> Result<()> {
     let query = ListQuery {
         parent: folder,
-        name: None,
-        show_all: true,
+        ..ListQuery::default()
     };
     run_list_unified_to(
         config,

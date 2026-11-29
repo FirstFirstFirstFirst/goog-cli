@@ -230,8 +230,8 @@ It keeps the Drive name and MIME type unless `--name` or `--mime-type` is given,
 Without `--folder` it searches My Drive, shared drives and items shared with you.
 `drive drives` lists the shared drives you belong to, and a shared drive ID works as a `--folder` ID to browse that drive's root.
 `drive info` shows one item's name, MIME type, parent folder IDs, shared drive ID and link, so you can walk up from a known folder to its shared drive.
-Drive listings exclude soft-deleted items by default.
-Use `--show-all` to include them.
+Drive listings, `docs list`, `sheets list` and `slides list` exclude trashed items.
+Use `drive ls --show-all` to include them.
 `drive comments` fetches every comment page and emits one JSON object containing comments and their replies.
 Use `--open` to keep only unresolved comments.
 Comments are Drive resources, so the commands work with Google Docs, Sheets, Slides, and other supported Drive files.

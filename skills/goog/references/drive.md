@@ -34,6 +34,7 @@ Without `--all`, listing defaults to 50 items unless `--limit` is supplied.
 Use `--folder FOLDER_ID` to browse one folder.
 Use `--type items`, `files`, or `folders` to constrain the result.
 Use `--show-all` only when soft-deleted items are intentionally relevant.
+`docs list`, `sheets list` and `slides list` never return trashed items.
 Use `--json` when structured output is needed for follow-up commands.
 
 To find a folder whose ID you do not have, search by name first with `goog drive ls --name TEXT`.
