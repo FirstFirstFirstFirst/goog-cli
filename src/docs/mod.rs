@@ -13,6 +13,8 @@ pub mod map;
 pub mod markdown;
 #[cfg(test)]
 mod markdown_tests;
+#[cfg(test)]
+mod markdown_write_tests;
 pub(crate) mod page_layout;
 #[cfg(test)]
 mod page_layout_tests;
@@ -22,6 +24,8 @@ pub(crate) mod tab;
 #[cfg(test)]
 mod tab_tests;
 
+#[cfg(test)]
+mod change_markdown_tests;
 #[cfg(test)]
 mod change_tests;
 

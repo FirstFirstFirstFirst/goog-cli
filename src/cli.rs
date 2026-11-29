@@ -31,13 +31,42 @@ macro_rules! docs_text_suggest_help {
 
 const DOCS_INSERT_SELECTOR_HELP: &str = docs_insert_selector_help!();
 
+macro_rules! docs_markdown_write_help {
+    () => {
+        "Markdown:
+  --markdown FILE writes a Markdown file (or - for stdin) as native Docs formatting, through the same location, preview, suggestion and revision rules.
+  Headings # to ###### become Heading 1 to 6; **bold**, *italic*, ~~strikethrough~~ and [links](url) become text styles; `code` and fenced code blocks use Courier New.
+  - and 1. lists become bullet and numbered lists nested by indentation; pipe tables become tables; ![alt](https://...) inserts an image from a public URL; [^1] footnotes become footnotes.
+  A single plain paragraph is inserted inline; anything else is inserted as whole paragraphs.
+  Horizontal rules, block quotes, raw HTML, image alt text and list start numbers have no Docs API form; each is reported on stderr.
+  Footnote text is written in a second Batch Update once Google Docs returns the new footnote IDs.
+  Tab Markers from docs export-markdown are refused here; docs create --markdown turns them into tabs."
+    };
+}
+
 const DOCS_TEXT_INSERT_HELP: &str = concat!(
     docs_insert_selector_help!(),
     "\n\n",
-    docs_text_suggest_help!()
+    docs_text_suggest_help!(),
+    "\n\n",
+    docs_markdown_write_help!()
 );
 
-const DOCS_TEXT_REPLACE_HELP: &str = docs_text_suggest_help!();
+const DOCS_TEXT_REPLACE_HELP: &str = concat!(
+    "Selector rules:
+  Provide exactly one Document Range: --find TEXT with optional --match N or --all, --from-index START --to-index END, --entry N, or --page P --line L.
+  A range that ends with a paragraph break keeps the break, so replacing an entry keeps the paragraph count around it.
+  Provide exactly one replacement: --replace TEXT or --markdown FILE.
+
+Write safety:
+  Use --dry-run to preview without calling documents.batchUpdate.
+  Use --required-revision-id REVISION_ID to reject writes against a changed document.
+
+",
+    docs_text_suggest_help!(),
+    "\n\n",
+    docs_markdown_write_help!()
+);
 
 const DOCS_SUGGESTIONS_HELP: &str = "Output shape:
   Prints one JSON object with a suggestions array of suggestion threads.
@@ -2365,13 +2394,23 @@ pub enum DocsCommand {
 Notes:
   Without --folder, the Document is created at the root of My Drive.
   With --folder, it is created directly inside that Drive folder, and the account is resolved from the folder.
-  Follow up with `goog docs batch-update` or the other `goog docs` editing commands to add content.")]
+  Follow up with `goog docs batch-update` or the other `goog docs` editing commands to add content.
+
+Markdown:
+  --markdown FILE (or - for stdin) fills the new Document with the Markdown as native Docs formatting, the reverse of docs export-markdown.
+  Headings, bold, italic, strikethrough, links, code, lists, tables, images from public URLs and footnotes become their Docs forms.
+  Tab Markers (<!-- goog:tab [\"Parent\",\"Child\"] --> lines from a multi-tab export) become tabs and child tabs with those titles.
+  Anything the Docs API cannot write, such as horizontal rules or image alt text, is reported on stderr.
+  If writing the content fails, the error names the created Document so it can be trashed.")]
     Create {
         /// Title for the new Google Docs Document
         title: String,
         /// Drive folder ID to create the Document in (defaults to the root of My Drive)
         #[arg(long)]
         folder: Option<String>,
+        /// Markdown file to fill the Document with, or - for stdin
+        #[arg(long, value_name = "FILE")]
+        markdown: Option<String>,
     },
     /// Print a document's body content as plain text
     ExportText {
@@ -3054,7 +3093,11 @@ pub enum DocsTextCommand {
         /// Document ID or URL to update
         document_id: String,
         /// Text to insert
-        text: String,
+        #[arg(required_unless_present = "markdown", conflicts_with = "markdown")]
+        text: Option<String>,
+        /// Markdown file to insert as native Docs formatting, or - for stdin
+        #[arg(long, value_name = "FILE")]
+        markdown: Option<String>,
         /// Insert location selector
         #[arg(long, value_name = "SELECTOR")]
         at: String,
@@ -3074,23 +3117,45 @@ pub enum DocsTextCommand {
         #[arg(long)]
         required_revision_id: Option<String>,
     },
-    /// Replace text through a high-level Document Map text match
+    /// Replace a Document Range with text or Markdown
     #[command(after_long_help = DOCS_TEXT_REPLACE_HELP)]
     Replace {
         /// Document ID or URL to update
         document_id: String,
         /// Existing text to replace
         #[arg(long = "find")]
-        old_text: String,
-        /// Replacement text
-        #[arg(long = "replace")]
-        new_text: String,
+        old_text: Option<String>,
         /// Replace the Nth text match
-        #[arg(long = "match")]
+        #[arg(long = "match", requires = "old_text")]
         match_number: Option<usize>,
         /// Replace every text match
-        #[arg(long)]
+        #[arg(long, requires = "old_text")]
         all: bool,
+        /// Raw Google Docs UTF-16 range start
+        #[arg(long, requires = "to_index")]
+        from_index: Option<i64>,
+        /// Raw Google Docs UTF-16 range end
+        #[arg(long, requires = "from_index")]
+        to_index: Option<i64>,
+        /// Document Map Entry number to replace
+        #[arg(long)]
+        entry: Option<usize>,
+        /// Derived page label
+        #[arg(long, requires = "line")]
+        page: Option<usize>,
+        /// Content line within the derived page
+        #[arg(long, requires = "page")]
+        line: Option<usize>,
+        /// Replacement text
+        #[arg(
+            long = "replace",
+            required_unless_present = "markdown",
+            conflicts_with = "markdown"
+        )]
+        new_text: Option<String>,
+        /// Markdown file to replace the range with, or - for stdin
+        #[arg(long, value_name = "FILE")]
+        markdown: Option<String>,
         /// Document tab ID or title; defaults to the first tab
         #[arg(long, value_name = "TAB")]
         tab_id: Option<String>,

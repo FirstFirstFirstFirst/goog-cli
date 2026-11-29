@@ -936,8 +936,11 @@ fn range_for_entry(document_map: &DocumentMap, entry: &DocumentMapEntry) -> Resu
         .location
         .index
         .context("selected Document Map entry has no Google Docs index")?;
-    let end_index = text_block_starting_at(document_map, start_index)
-        .map(text_block_end_index)
+    let end_index = paragraph_spans(&document_map.raw_document)
+        .iter()
+        .find(|span| span.start_index == start_index)
+        .map(|span| span.end_index)
+        .or_else(|| text_block_starting_at(document_map, start_index).map(text_block_end_index))
         .or_else(|| next_entry_index_after(document_map, start_index))
         .unwrap_or(start_index + 1);
     Ok(DocumentRange {
@@ -2337,5 +2340,49 @@ mod tests {
         assert_eq!(document_map.entries.len(), 1);
         assert_eq!(document_map.entries[0].entry, 1);
         assert_eq!(document_map.entries[0].preview, "Visible");
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ParagraphSpan {
+    pub start_index: i64,
+    pub end_index: i64,
+    pub bulleted: bool,
+}
+
+pub(crate) fn paragraph_spans(document: &Value) -> Vec<ParagraphSpan> {
+    let mut spans = Vec::new();
+    let content = document_content(document).collect::<Vec<_>>();
+    collect_paragraph_spans(&content, &mut spans);
+    spans
+}
+
+fn collect_paragraph_spans(content: &[&Value], spans: &mut Vec<ParagraphSpan>) {
+    for element in content {
+        if let Some(paragraph) = element.get("paragraph") {
+            let (Some(start_index), Some(end_index)) = (
+                element.get("startIndex").and_then(Value::as_i64),
+                element.get("endIndex").and_then(Value::as_i64),
+            ) else {
+                continue;
+            };
+            spans.push(ParagraphSpan {
+                start_index,
+                end_index,
+                bulleted: paragraph.get("bullet").is_some(),
+            });
+        } else if let Some(table) = element.get("table") {
+            let cells = table
+                .get("tableRows")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|row| row.get("tableCells").and_then(Value::as_array))
+                .flatten()
+                .filter_map(|cell| cell.get("content").and_then(Value::as_array))
+                .flatten()
+                .collect::<Vec<_>>();
+            collect_paragraph_spans(&cells, spans);
+        }
     }
 }

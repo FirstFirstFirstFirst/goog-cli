@@ -9,12 +9,20 @@ use crate::cli::{
 };
 use crate::docs::image_fit::{fit_image, ImageFitConstraints, SourceImageDimensions};
 use crate::docs::map::{
-    resolve_insert_text_location, resolve_range_selector, resolve_replace_text_ranges,
-    text_block_contains_range, DocumentLocation, DocumentMap, DocumentMapEntry,
-    DocumentMapEntryKind, DocumentRange, InsertTextSelector, RangeSelector,
+    paragraph_spans, resolve_insert_text_location, resolve_range_selector,
+    resolve_replace_text_ranges, text_block_contains_range, DocumentLocation, DocumentMap,
+    DocumentMapEntry, DocumentMapEntryKind, DocumentRange, InsertTextSelector, RangeSelector,
 };
+use crate::docs::markdown::{BULLET_LIST_PRESET, NUMBERED_LIST_PRESET};
+
+mod markdown;
+
 use crate::docs::page_layout::resolve_body_page_geometry;
 use crate::docs::style_template::StyleTemplate;
+pub(crate) use markdown::{
+    prepare_insert_markdown_change, prepare_replace_markdown_change, InsertMarkdownCommand,
+    MarkdownDocsChange, ReplaceMarkdownCommand,
+};
 
 const SUGGEST_WRITE_MODE: &str = "SUGGEST";
 
@@ -31,12 +39,20 @@ pub(crate) struct InsertTextCommand {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ReplaceTarget {
+    Text {
+        old_text: String,
+        match_number: Option<usize>,
+        all: bool,
+    },
+    Range(RangeSelector),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ReplaceTextCommand {
     pub document_id: String,
-    pub old_text: String,
+    pub target: ReplaceTarget,
     pub new_text: String,
-    pub match_number: Option<usize>,
-    pub all: bool,
     pub tab_id: Option<String>,
     pub suggest: bool,
     pub dry_run: bool,
@@ -455,6 +471,7 @@ pub(crate) enum PreparedDocsChange {
     InsertText(InsertTextDryRun),
     ReplaceText(ReplaceTextDryRun),
     HighLevel(DocsHighLevelChange),
+    Markdown(MarkdownDocsChange),
 }
 
 impl PreparedDocsChange {
@@ -463,6 +480,17 @@ impl PreparedDocsChange {
             Self::InsertText(change) => &change.request_body,
             Self::ReplaceText(change) => &change.request_body,
             Self::HighLevel(change) => &change.request_body,
+            Self::Markdown(change) => change.request_body(),
+        }
+    }
+
+    pub fn follow_up_request_body(
+        &self,
+        response: &serde_json::Value,
+    ) -> Result<Option<serde_json::Value>> {
+        match self {
+            Self::Markdown(change) => change.footnote_request_body(response),
+            _ => Ok(None),
         }
     }
 
@@ -471,6 +499,7 @@ impl PreparedDocsChange {
             Self::InsertText(_) => "text insert",
             Self::ReplaceText(_) => "text replace",
             Self::HighLevel(change) => change.preview.command.as_str(),
+            Self::Markdown(change) => change.command_name(),
         }
     }
 
@@ -479,6 +508,7 @@ impl PreparedDocsChange {
             Self::InsertText(change) => change.location.index,
             Self::ReplaceText(_) => None,
             Self::HighLevel(change) => change.location.as_ref().and_then(|location| location.index),
+            Self::Markdown(change) => change.location_index(),
         }
     }
 }
@@ -552,12 +582,11 @@ pub(crate) fn prepare_replace_text_change(
     document_map: &DocumentMap,
     command: &ReplaceTextCommand,
 ) -> Result<PreparedDocsChange> {
-    let ranges = resolve_replace_text_ranges(
-        document_map,
-        &command.old_text,
-        command.match_number,
-        command.all,
-    )?;
+    let ranges = resolve_replace_ranges(document_map, &command.target)?;
+    let old_text = match &command.target {
+        ReplaceTarget::Text { old_text, .. } => old_text.as_str(),
+        ReplaceTarget::Range(_) => "",
+    };
     let mut request_body = replace_text_request_body(
         &ranges,
         &command.new_text,
@@ -567,7 +596,7 @@ pub(crate) fn prepare_replace_text_change(
     if command.suggest {
         set_request_body_suggest_write_mode(&mut request_body);
     }
-    let preview = replace_text_preview(document_map, &ranges, &command.old_text, &command.new_text);
+    let preview = replace_text_preview(document_map, &ranges, old_text, &command.new_text);
 
     Ok(PreparedDocsChange::ReplaceText(ReplaceTextDryRun {
         revision_id: document_map.revision_id.clone(),
@@ -575,6 +604,34 @@ pub(crate) fn prepare_replace_text_change(
         request_body,
         preview,
     }))
+}
+
+fn resolve_replace_ranges(
+    document_map: &DocumentMap,
+    target: &ReplaceTarget,
+) -> Result<Vec<DocumentRange>> {
+    match target {
+        ReplaceTarget::Text {
+            old_text,
+            match_number,
+            all,
+        } => resolve_replace_text_ranges(document_map, old_text, *match_number, *all),
+        ReplaceTarget::Range(selector) => {
+            let mut range = resolve_range_selector(document_map, selector)?;
+            if range.end_index > range.start_index
+                && is_paragraph_break(document_map, range.end_index - 1)
+            {
+                range.end_index -= 1;
+            }
+            Ok(vec![range])
+        }
+    }
+}
+
+fn is_paragraph_break(document_map: &DocumentMap, index: i64) -> bool {
+    paragraph_spans(&document_map.raw_document)
+        .iter()
+        .any(|span| span.end_index - 1 == index)
 }
 
 pub(crate) fn prepare_insert_image_change(
@@ -1879,6 +1936,10 @@ fn scope_requests_to_selected_tab(
     else {
         return;
     };
+    add_tab_id_to_requests(requests, tab_id);
+}
+
+pub(crate) fn add_tab_id_to_requests(requests: &mut [serde_json::Value], tab_id: &str) {
     for request in requests
         .iter_mut()
         .filter_map(serde_json::Value::as_object_mut)
@@ -2223,8 +2284,8 @@ pub(crate) fn foreground_color_payload(color: &str) -> Result<serde_json::Value>
 
 fn list_type_preset(list_type: DocsListType) -> &'static str {
     match list_type {
-        DocsListType::Bullet => "BULLET_DISC_CIRCLE_SQUARE",
-        DocsListType::Numbered => "NUMBERED_DECIMAL_ALPHA_ROMAN",
+        DocsListType::Bullet => BULLET_LIST_PRESET,
+        DocsListType::Numbered => NUMBERED_LIST_PRESET,
         DocsListType::Dash => "BULLET_DIAMONDX_ARROW3D_SQUARE",
         DocsListType::Checkbox => "BULLET_CHECKBOX",
     }
@@ -2240,11 +2301,13 @@ fn replace_text_request_body(
     ranges_descending.sort_by_key(|range| std::cmp::Reverse(range.start_index));
 
     for range in ranges_descending {
-        requests.push(serde_json::json!({
-            "deleteContentRange": {
-                "range": docs_range(&range)
-            }
-        }));
+        if range.end_index > range.start_index {
+            requests.push(serde_json::json!({
+                "deleteContentRange": {
+                    "range": docs_range(&range)
+                }
+            }));
+        }
         requests.push(serde_json::json!({
             "insertText": {
                 "location": { "index": range.start_index },
@@ -2390,6 +2453,7 @@ pub(crate) fn write_docs_change_preview(
         PreparedDocsChange::InsertText(change) => write_insert_text_dry_run(out, change, json),
         PreparedDocsChange::ReplaceText(change) => write_replace_text_dry_run(out, change, json),
         PreparedDocsChange::HighLevel(change) => write_high_level_change_preview(out, change, json),
+        PreparedDocsChange::Markdown(change) => change.write_preview(out, json),
     }
 }
 

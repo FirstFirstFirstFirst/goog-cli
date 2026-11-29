@@ -1306,6 +1306,7 @@ fn docs_insert_text_parses_location_and_write_options() {
                 tab_id: None,
                 document_id,
                 text,
+                markdown: None,
                 at,
                 suggest,
                 dry_run,
@@ -1318,7 +1319,7 @@ fn docs_insert_text_parses_location_and_write_options() {
     };
 
     assert_eq!(document_id, "document-123");
-    assert_eq!(text, "Hello");
+    assert_eq!(text.as_deref(), Some("Hello"));
     assert_eq!(at, "page:2,line:1");
     assert!(suggest);
     assert!(dry_run);
@@ -1445,10 +1446,12 @@ fn docs_replace_text_parses_match_and_write_options() {
                 new_text,
                 match_number,
                 all,
+                markdown: None,
                 suggest,
                 dry_run,
                 json,
                 required_revision_id,
+                ..
             },
     } = command
     else {
@@ -1456,8 +1459,8 @@ fn docs_replace_text_parses_match_and_write_options() {
     };
 
     assert_eq!(document_id, "document-123");
-    assert_eq!(old_text, "old");
-    assert_eq!(new_text, "new");
+    assert_eq!(old_text.as_deref(), Some("old"));
+    assert_eq!(new_text.as_deref(), Some("new"));
     assert_eq!(match_number, Some(2));
     assert!(!all);
     assert!(!suggest);

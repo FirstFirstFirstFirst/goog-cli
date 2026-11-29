@@ -1,5 +1,5 @@
 use chrono::{Duration, Utc};
-use wiremock::matchers::{body_json, header, method, path, query_param};
+use wiremock::matchers::{body_json, body_string_contains, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::auth::account::{AccountStore, Token};
@@ -14,8 +14,8 @@ use crate::docs::change::{
     ApplyListCommand, ApplyStylesCommand, CreateCommentCommand, CreateFooterCommand,
     CreateFootnoteCommand, CreateHeaderCommand, CreateNamedRangeCommand, DeleteNamedRangeCommand,
     EditTableCommand, InsertImageCommand, InsertPageBreakCommand, InsertSectionBreakCommand,
-    InsertTableCommand, InsertTextCommand, PinTableHeaderRowsCommand, ReplaceTextCommand,
-    SetTableColumnWidthsCommand, StyleTableRowCommand,
+    InsertTableCommand, InsertTextCommand, PinTableHeaderRowsCommand, ReplaceTarget,
+    ReplaceTextCommand, SetTableColumnWidthsCommand, StyleTableRowCommand,
 };
 use crate::docs::map::{build_document_map, ContentSelector, InsertTextSelector, RangeSelector};
 use crate::docs::style_template::{
@@ -2483,10 +2483,12 @@ async fn run_replace_text_dry_run_json_emits_request_without_mutating() {
         ReplaceTextCommand {
             tab_id: None,
             document_id: "document-123".into(),
-            old_text: "matching text".into(),
+            target: ReplaceTarget::Text {
+                old_text: "matching text".into(),
+                match_number: None,
+                all: false,
+            },
             new_text: "updated copy".into(),
-            match_number: None,
-            all: false,
             suggest: false,
             dry_run: true,
             json: true,
@@ -2556,10 +2558,12 @@ async fn run_replace_text_all_dry_run_orders_requests_from_document_end() {
         ReplaceTextCommand {
             tab_id: None,
             document_id: "document-123".into(),
-            old_text: "Plan".into(),
+            target: ReplaceTarget::Text {
+                old_text: "Plan".into(),
+                match_number: None,
+                all: true,
+            },
             new_text: "Strategy".into(),
-            match_number: None,
-            all: true,
             suggest: false,
             dry_run: true,
             json: true,
@@ -2709,10 +2713,12 @@ async fn run_replace_text_posts_selected_match_batch_update_request() {
         ReplaceTextCommand {
             tab_id: None,
             document_id: "document-123".into(),
-            old_text: "Plan".into(),
+            target: ReplaceTarget::Text {
+                old_text: "Plan".into(),
+                match_number: Some(2),
+                all: false,
+            },
             new_text: "Strategy".into(),
-            match_number: Some(2),
-            all: false,
             suggest: false,
             dry_run: false,
             json: false,
@@ -2793,10 +2799,12 @@ async fn run_replace_text_rejects_ambiguous_match_with_candidates() {
         ReplaceTextCommand {
             tab_id: None,
             document_id: "document-123".into(),
-            old_text: "Plan".into(),
+            target: ReplaceTarget::Text {
+                old_text: "Plan".into(),
+                match_number: None,
+                all: false,
+            },
             new_text: "Strategy".into(),
-            match_number: None,
-            all: false,
             suggest: false,
             dry_run: false,
             json: false,
@@ -7729,5 +7737,128 @@ async fn run_export_markdown_writes_every_tab_to_a_file() {
     assert_eq!(
         String::from_utf8(out).unwrap(),
         format!("{}\t{}\n", output.display(), markdown.len())
+    );
+}
+
+#[tokio::test]
+async fn run_create_markdown_creates_tabs_then_content_then_footnote_text() {
+    let server = MockServer::start().await;
+    let documents_url = format!("{}/docs/v1/documents", server.uri());
+    let batch_path = "/docs/v1/documents/document-new:batchUpdate";
+    Mock::given(method("POST"))
+        .and(path("/docs/v1/documents"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({ "documentId": "document-new" })),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/docs/v1/documents/document-new"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "documentId": "document-new",
+            "tabs": [{ "tabProperties": { "tabId": "t.0", "title": "Tab 1" } }]
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(batch_path))
+        .and(body_string_contains("updateDocumentTabProperties"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({ "replies": [{}] })),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(batch_path))
+        .and(body_string_contains("\"parentTabId\":\"t.0\""))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "replies": [{ "addDocumentTab": { "tabProperties": { "tabId": "t.child" } } }]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(batch_path))
+        .and(body_string_contains("createFootnote"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "replies": [{}, {}, { "createFootnote": { "footnoteId": "footnote-1" } }, {}, {}],
+            "writeControl": { "requiredRevisionId": "rev-2" }
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(batch_path))
+        .and(body_string_contains("\"segmentId\":\"footnote-1\""))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "replies": [{}, {}],
+            "writeControl": { "requiredRevisionId": "rev-3" }
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let temp_dir = tempfile::tempdir().unwrap();
+    let state_path = temp_dir.path().join("state.toml");
+    let config = multi_account_config();
+    let store = multi_account_store();
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+
+    run_create_markdown_unified_to(
+        MarkdownTarget {
+            config: &config,
+            store: &store,
+            account_override: Some("alice@example.com"),
+            documents_url: Some(&documents_url),
+            state_path: Some(&state_path),
+        },
+        CreateMarkdownCommand {
+            title: "Notes".into(),
+            folder: None,
+            markdown: crate::docs::markdown::parse_markdown(
+                "<!-- goog:tab [\"Main\"] -->\n\nText[^1]\n\n<!-- goog:tab [\"Main\",\"Child\"] -->\n\nChild\n\n[^1]: Note\n\n---\n",
+            )
+            .unwrap(),
+        },
+        &mut out,
+        &mut err,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "document-new\thttps://docs.google.com/document/d/document-new/edit\n"
+    );
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "warning: horizontal rules cannot be inserted through the Google Docs API and were dropped (1)\n"
+    );
+    let requests = server.received_requests().await.unwrap();
+    let batches = requests
+        .iter()
+        .filter(|request| request.url.path() == batch_path)
+        .map(|request| serde_json::from_slice::<serde_json::Value>(&request.body).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        batches[0]["requests"][0]["updateDocumentTabProperties"]["tabProperties"],
+        serde_json::json!({ "tabId": "t.0", "title": "Main" })
+    );
+    let content = &batches[2]["requests"];
+    assert_eq!(
+        content[0]["insertText"]["location"],
+        serde_json::json!({ "index": 1, "tabId": "t.0" })
+    );
+    assert_eq!(
+        content[3]["insertText"]["location"],
+        serde_json::json!({ "index": 1, "tabId": "t.child" })
+    );
+    assert_eq!(batches[3]["writeControl"]["requiredRevisionId"], "rev-2");
+    assert_eq!(
+        batches[3]["requests"][0]["insertText"]["location"],
+        serde_json::json!({ "index": 1, "segmentId": "footnote-1", "tabId": "t.0" })
     );
 }

@@ -16,6 +16,13 @@ pub enum MarkdownWarning {
     MergedTableCell,
     TableCellBlock,
     ImageUrlLifetime,
+    HorizontalRule,
+    BlockQuote,
+    RawHtml,
+    ImageAltText,
+    ListStartNumber,
+    MixedListKinds,
+    NestedBlock,
 }
 
 impl MarkdownWarning {
@@ -46,6 +53,23 @@ impl MarkdownWarning {
             }
             Self::ImageUrlLifetime => {
                 "image links point to Google-hosted URLs that expire about 30 minutes after export"
+            }
+            Self::HorizontalRule => {
+                "horizontal rules cannot be inserted through the Google Docs API and were dropped"
+            }
+            Self::BlockQuote => "block quotes have no Google Docs form and were written as plain paragraphs",
+            Self::RawHtml => "raw HTML was written as plain text",
+            Self::ImageAltText => {
+                "image alt text cannot be set through the Google Docs API and was dropped"
+            }
+            Self::ListStartNumber => {
+                "numbered lists written through the Google Docs API start at 1; other start numbers were dropped"
+            }
+            Self::MixedListKinds => {
+                "nested list items take the bullet or number style of their top-level list"
+            }
+            Self::NestedBlock => {
+                "headings, code blocks and lists inside list items or footnotes were written as plain lines"
             }
         }
     }

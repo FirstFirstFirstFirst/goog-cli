@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use super::change::{
     prepare_create_comment_change, prepare_insert_text_change, prepare_replace_text_change,
     write_docs_change_preview, CreateCommentCommand, InsertTextCommand, PreparedDocsChange,
-    ReplaceTextCommand,
+    ReplaceTarget, ReplaceTextCommand,
 };
 use super::map::{build_document_map, search_document_text, InsertTextSelector, RangeSelector};
 use super::tab::scope_document_to_tab;
@@ -168,10 +168,12 @@ fn selected_tab_edits_and_comments_carry_the_tab_id() {
             &document_map,
             &ReplaceTextCommand {
                 document_id: "document-123".into(),
-                old_text: "Details".into(),
+                target: ReplaceTarget::Text {
+                    old_text: "Details".into(),
+                    match_number: None,
+                    all: false,
+                },
                 new_text: "Specifics".into(),
-                match_number: None,
-                all: false,
                 tab_id: Some("Details".into()),
                 suggest: true,
                 dry_run: true,
