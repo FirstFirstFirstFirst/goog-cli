@@ -1,8 +1,8 @@
 //! Commands that show where Drive items sit: one item's metadata with its
 //! parents and shared drive, and the list of shared drives.
 
+use super::CommandContext;
 use std::io::Write;
-use std::path::Path;
 
 use anyhow::{Context, Result};
 
@@ -22,14 +22,11 @@ const EMPTY_VALUE: &str = "-";
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn run_info_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     file_id: String,
     json: bool,
     out: &mut impl Write,
     files_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let mut options = FileMetadataOptions::new(file_id.clone());
     if let Some(files_url) = files_url {
@@ -37,13 +34,13 @@ pub(super) async fn run_info_unified_to<S: AccountStore>(
     }
     let target_resource_key = resource_key("drive", &file_id);
     let metadata = UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         &target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, DriveFileMetadata, DriveError> {
             Box::pin(get_file_metadata_as_account(
-                config, store, &options, account,
+                ctx.config, ctx.store, &options, account,
             ))
         },
         is_target_access_failure,

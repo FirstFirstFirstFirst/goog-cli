@@ -1,3 +1,4 @@
+use crate::commands::CommandContext;
 use base64::Engine;
 use chrono::{Duration, Utc};
 use serde_json::Value;
@@ -1035,14 +1036,11 @@ async fn run_read_unified_falls_back_for_account_local_message_ids_and_maps_succ
     let messages_url = format!("{}/gmail/v1/users/me/messages", server.uri());
 
     run_read_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "message-123".into(),
         true,
         &mut out,
         Some(&messages_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1088,14 +1086,16 @@ async fn run_read_unified_does_not_fallback_for_explicit_account_but_maps_succes
 
     let mut denied_out = Vec::new();
     let denied = run_read_unified_to(
-        &config,
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(
+            &config,
+            &store,
+            Some("alice@example.com"),
+            Some(&state_path),
+        ),
         "message-123".into(),
         true,
         &mut denied_out,
         Some(&messages_url),
-        Some(&state_path),
     )
     .await;
 
@@ -1106,14 +1106,11 @@ async fn run_read_unified_does_not_fallback_for_explicit_account_but_maps_succes
 
     let mut mapped_out = Vec::new();
     run_read_unified_to(
-        &config,
-        &store,
-        Some("bob@example.com"),
+        &CommandContext::new(&config, &store, Some("bob@example.com"), Some(&state_path)),
         "message-456".into(),
         true,
         &mut mapped_out,
         Some(&messages_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1158,15 +1155,12 @@ async fn run_attachment_download_unified_uses_message_target_fallback_and_maps_s
     let messages_url = format!("{}/gmail/v1/users/me/messages", server.uri());
 
     run_attachment_download_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "message-123".into(),
         Some("attachment-1".into()),
         Some(output.clone()),
         true,
         Some(&messages_url),
-        Some(&state_path),
     )
     .await
     .unwrap();

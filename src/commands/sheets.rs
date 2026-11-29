@@ -1,8 +1,8 @@
 pub(super) mod charts;
 
+use super::CommandContext;
 use std::future::Future;
 use std::io::{Read, Write};
-use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 
@@ -36,15 +36,13 @@ pub fn run<S: AccountStore>(
     output_json_by_default: bool,
     quiet: bool,
 ) -> Result<()> {
+    let ctx = &CommandContext::new(config, store, account_override, None);
     match cmd {
         SheetsCommand::Create { title, folder } => match folder {
             Some(folder) => run_with_runtime(super::drive::run_create_file_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 CreateFileOptions::new(CreatedFileKind::Spreadsheet, title, folder),
                 &mut std::io::stdout(),
-                None,
             )),
             None => {
                 let client = AuthClient::from_config(config.clone(), store, account_override)?;
@@ -57,9 +55,7 @@ pub fn run<S: AccountStore>(
             folder,
             json,
         } => run_with_runtime(super::drive::run_sheets_list_command_to(
-            config,
-            store,
-            account_override,
+            ctx,
             limit,
             all,
             folder,
@@ -173,37 +169,28 @@ pub fn run<S: AccountStore>(
             include_grid_data,
             ranges,
         } => run_with_runtime(run_get_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             spreadsheet_id,
             fields,
             include_grid_data,
             ranges,
             &mut std::io::stdout(),
             None,
-            None,
         )),
         SheetsCommand::Values { command } => {
             let mut stdin = std::io::stdin();
             run_with_runtime(run_values_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 command,
                 &mut stdin,
                 &mut std::io::stdout(),
                 None,
-                None,
             ))
         }
         SheetsCommand::Sheet { command } => run_with_runtime(run_sheet_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             command,
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SheetsCommand::Chart { command } => run_with_runtime(charts::run_chart_unified_to(
@@ -224,14 +211,11 @@ pub fn run<S: AccountStore>(
         } => {
             let mut stdin = std::io::stdin();
             run_with_runtime(run_batch_update_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 spreadsheet_id,
                 requests,
                 &mut stdin,
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -1886,13 +1870,10 @@ pub(super) async fn run_sheet_to<S: AccountStore>(
 }
 
 pub(super) async fn run_sheet_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     cmd: SheetsSheetCommand,
     out: &mut impl Write,
     spreadsheets_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     match cmd {
         SheetsSheetCommand::Add {
@@ -1907,15 +1888,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to add Google Sheets sheet")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to add Google Sheets sheet")?;
             write_json_line(
                 out,
                 &response,
@@ -1932,15 +1908,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to delete Google Sheets sheet")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to delete Google Sheets sheet")?;
             write_json_line(
                 out,
                 &response,
@@ -1958,15 +1929,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to rename Google Sheets sheet")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to rename Google Sheets sheet")?;
             write_json_line(
                 out,
                 &response,
@@ -1984,15 +1950,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to move Google Sheets sheet")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to move Google Sheets sheet")?;
             write_json_line(
                 out,
                 &response,
@@ -2013,15 +1974,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to duplicate Google Sheets sheet")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to duplicate Google Sheets sheet")?;
             write_json_line(
                 out,
                 &response,
@@ -2041,15 +1997,9 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 destination_spreadsheet_id.clone(),
                 spreadsheets_url,
             );
-            let properties = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::CopySheetTo(&options),
-                state_path,
-            )
-            .await
-            .context("failed to copy Google Sheets sheet")?;
+            let properties = run_spreadsheet_attempt(ctx, &SheetsOperation::CopySheetTo(&options))
+                .await
+                .context("failed to copy Google Sheets sheet")?;
             let copied_sheet_id = copied_sheet_id(&properties)?;
             let properties =
                 match copied_sheet_properties_request_body(copied_sheet_id, title, index) {
@@ -2061,11 +2011,8 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                             spreadsheets_url,
                         );
                         let response = run_spreadsheet_attempt(
-                            config,
-                            store,
-                            account_override,
+                            ctx,
                             &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                            state_path,
                         )
                         .await
                         .with_context(|| copied_sheet_update_failure(copied_sheet_id))?;
@@ -2090,15 +2037,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to freeze Google Sheets rows or columns")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to freeze Google Sheets rows or columns")?;
             write_json_line(
                 out,
                 &response,
@@ -2117,15 +2059,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to resize Google Sheets grid")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to resize Google Sheets grid")?;
             write_json_line(
                 out,
                 &response,
@@ -2146,15 +2083,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to auto-resize Google Sheets rows or columns")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to auto-resize Google Sheets rows or columns")?;
             write_json_line(
                 out,
                 &response,
@@ -2181,15 +2113,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets row height or column width")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets row height or column width")?;
             write_json_line(
                 out,
                 &response,
@@ -2215,15 +2142,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to hide Google Sheets rows or columns")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to hide Google Sheets rows or columns")?;
             write_json_line(
                 out,
                 &response,
@@ -2249,15 +2171,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to unhide Google Sheets rows or columns")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to unhide Google Sheets rows or columns")?;
             write_json_line(
                 out,
                 &response,
@@ -2278,15 +2195,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to group Google Sheets rows or columns")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to group Google Sheets rows or columns")?;
             write_json_line(
                 out,
                 &response,
@@ -2307,15 +2219,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to ungroup Google Sheets rows or columns")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to ungroup Google Sheets rows or columns")?;
             write_json_line(
                 out,
                 &response,
@@ -2341,15 +2248,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to collapse Google Sheets row or column group")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to collapse Google Sheets row or column group")?;
             write_json_line(
                 out,
                 &response,
@@ -2375,15 +2277,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to expand Google Sheets row or column group")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to expand Google Sheets row or column group")?;
             write_json_line(
                 out,
                 &response,
@@ -2410,15 +2307,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to insert Google Sheets rows or columns")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to insert Google Sheets rows or columns")?;
             write_json_line(
                 out,
                 &response,
@@ -2439,15 +2331,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to delete Google Sheets rows or columns")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to delete Google Sheets rows or columns")?;
             write_json_line(
                 out,
                 &response,
@@ -2474,15 +2361,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets basic filter")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets basic filter")?;
             write_json_line(
                 out,
                 &response,
@@ -2499,15 +2381,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to clear Google Sheets basic filter")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to clear Google Sheets basic filter")?;
             write_json_line(
                 out,
                 &response,
@@ -2536,15 +2413,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to merge Google Sheets cells")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to merge Google Sheets cells")?;
             write_json_line(
                 out,
                 &response,
@@ -2566,15 +2438,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to unmerge Google Sheets cells")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to unmerge Google Sheets cells")?;
             write_json_line(
                 out,
                 &response,
@@ -2605,15 +2472,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to sort Google Sheets range")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to sort Google Sheets range")?;
             write_json_line(
                 out,
                 &response,
@@ -2642,15 +2504,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to delete Google Sheets duplicate rows")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to delete Google Sheets duplicate rows")?;
             write_json_line(
                 out,
                 &response,
@@ -2677,15 +2534,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to trim Google Sheets whitespace")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to trim Google Sheets whitespace")?;
             write_json_line(
                 out,
                 &response,
@@ -2712,15 +2564,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to randomize Google Sheets range")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to randomize Google Sheets range")?;
             write_json_line(
                 out,
                 &response,
@@ -2751,15 +2598,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to find and replace Google Sheets text")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to find and replace Google Sheets text")?;
             write_json_line(
                 out,
                 &response,
@@ -2800,15 +2642,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to copy and paste Google Sheets cells")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to copy and paste Google Sheets cells")?;
             write_json_line(
                 out,
                 &response,
@@ -2843,15 +2680,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to cut and paste Google Sheets cells")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to cut and paste Google Sheets cells")?;
             write_json_line(
                 out,
                 &response,
@@ -2880,15 +2712,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets background color")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets background color")?;
             write_json_line(
                 out,
                 &response,
@@ -2917,15 +2744,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets text color")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets text color")?;
             write_json_line(
                 out,
                 &response,
@@ -2954,15 +2776,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets font size")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets font size")?;
             write_json_line(
                 out,
                 &response,
@@ -2991,15 +2808,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets font family")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets font family")?;
             write_json_line(
                 out,
                 &response,
@@ -3030,15 +2842,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets number format")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets number format")?;
             write_json_line(
                 out,
                 &response,
@@ -3071,15 +2878,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets borders")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets borders")?;
             write_json_line(
                 out,
                 &response,
@@ -3106,15 +2908,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to clear Google Sheets cell formatting")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to clear Google Sheets cell formatting")?;
             write_json_line(
                 out,
                 &response,
@@ -3143,15 +2940,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets bold text style")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets bold text style")?;
             write_json_line(
                 out,
                 &response,
@@ -3180,15 +2972,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets italic text style")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets italic text style")?;
             write_json_line(
                 out,
                 &response,
@@ -3217,15 +3004,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets underline text style")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets underline text style")?;
             write_json_line(
                 out,
                 &response,
@@ -3254,15 +3036,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets strikethrough text style")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets strikethrough text style")?;
             write_json_line(
                 out,
                 &response,
@@ -3291,15 +3068,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets horizontal alignment")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets horizontal alignment")?;
             write_json_line(
                 out,
                 &response,
@@ -3328,15 +3100,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets vertical alignment")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets vertical alignment")?;
             write_json_line(
                 out,
                 &response,
@@ -3365,15 +3132,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets text wrapping")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets text wrapping")?;
             write_json_line(
                 out,
                 &response,
@@ -3402,15 +3164,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets text rotation")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets text rotation")?;
             write_json_line(
                 out,
                 &response,
@@ -3439,15 +3196,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets text direction")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets text direction")?;
             write_json_line(
                 out,
                 &response,
@@ -3478,15 +3230,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to update Google Sheets cell notes")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to update Google Sheets cell notes")?;
             write_json_line(out, &response, "failed to serialize Sheets Note response")
         }
         SheetsSheetCommand::DataValidationList {
@@ -3519,15 +3266,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to update Google Sheets data validation")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to update Google Sheets data validation")?;
             write_json_line(
                 out,
                 &response,
@@ -3564,15 +3306,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to update Google Sheets checkbox validation")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to update Google Sheets checkbox validation")?;
             write_json_line(
                 out,
                 &response,
@@ -3609,15 +3346,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to add Google Sheets conditional format rule")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to add Google Sheets conditional format rule")?;
             write_json_line(
                 out,
                 &response,
@@ -3654,15 +3386,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to update Google Sheets conditional format rule")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to update Google Sheets conditional format rule")?;
             write_json_line(
                 out,
                 &response,
@@ -3680,15 +3407,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to delete Google Sheets conditional format rule")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to delete Google Sheets conditional format rule")?;
             write_json_line(
                 out,
                 &response,
@@ -3708,15 +3430,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to move Google Sheets conditional format rule")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to move Google Sheets conditional format rule")?;
             write_json_line(
                 out,
                 &response,
@@ -3747,15 +3464,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to protect Google Sheets range")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to protect Google Sheets range")?;
             write_json_line(
                 out,
                 &response,
@@ -3786,15 +3498,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to add Google Sheets named range")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to add Google Sheets named range")?;
             write_json_line(
                 out,
                 &response,
@@ -3811,15 +3518,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to delete Google Sheets named range")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to delete Google Sheets named range")?;
             write_json_line(
                 out,
                 &response,
@@ -3850,15 +3552,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to update Google Sheets named range")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to update Google Sheets named range")?;
             write_json_line(
                 out,
                 &response,
@@ -3875,15 +3572,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to remove Google Sheets protected range")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to remove Google Sheets protected range")?;
             write_json_line(
                 out,
                 &response,
@@ -3908,15 +3600,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to update Google Sheets protected range")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to update Google Sheets protected range")?;
             write_json_line(
                 out,
                 &response,
@@ -3934,15 +3621,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to set Google Sheets tab color")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to set Google Sheets tab color")?;
             write_json_line(
                 out,
                 &response,
@@ -3959,15 +3641,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to clear Google Sheets tab color")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to clear Google Sheets tab color")?;
             write_json_line(
                 out,
                 &response,
@@ -3984,15 +3661,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to hide Google Sheets sheet")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to hide Google Sheets sheet")?;
             write_json_line(
                 out,
                 &response,
@@ -4009,15 +3681,10 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
                 request_body,
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::BatchUpdateSpreadsheet(&options),
-                state_path,
-            )
-            .await
-            .context("failed to unhide Google Sheets sheet")?;
+            let response =
+                run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+                    .await
+                    .context("failed to unhide Google Sheets sheet")?;
             write_json_line(
                 out,
                 &response,
@@ -4081,16 +3748,13 @@ pub(super) async fn run_get_to<S: AccountStore>(
 }
 
 pub(super) async fn run_get_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     spreadsheet_id: String,
     fields: Option<String>,
     include_grid_data: bool,
     ranges: Vec<String>,
     out: &mut impl Write,
     spreadsheets_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let options = get_spreadsheet_options(
         spreadsheet_id.clone(),
@@ -4099,15 +3763,9 @@ pub(super) async fn run_get_unified_to<S: AccountStore>(
         ranges,
         spreadsheets_url,
     );
-    let spreadsheet = run_spreadsheet_attempt(
-        config,
-        store,
-        account_override,
-        &SheetsOperation::GetSpreadsheet(&options),
-        state_path,
-    )
-    .await
-    .context("failed to read Google Sheets Spreadsheet")?;
+    let spreadsheet = run_spreadsheet_attempt(ctx, &SheetsOperation::GetSpreadsheet(&options))
+        .await
+        .context("failed to read Google Sheets Spreadsheet")?;
 
     write_json_line(out, &spreadsheet, "failed to serialize Sheets Spreadsheet")
 }
@@ -4505,14 +4163,11 @@ pub(super) async fn run_values_to<S: AccountStore>(
 }
 
 pub(super) async fn run_values_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     cmd: SheetsValuesCommand,
     input: &mut impl Read,
     out: &mut impl Write,
     spreadsheets_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     match cmd {
         SheetsValuesCommand::GetCell {
@@ -4526,15 +4181,9 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                 value_render_option.into(),
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::GetValues(&options),
-                state_path,
-            )
-            .await
-            .context("failed to fetch Google Sheets cell")?;
+            let response = run_spreadsheet_attempt(ctx, &SheetsOperation::GetValues(&options))
+                .await
+                .context("failed to fetch Google Sheets cell")?;
             write_first_cell_line(out, &response)
         }
         SheetsValuesCommand::GetRow {
@@ -4548,15 +4197,9 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                 value_render_option.into(),
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::GetValues(&options),
-                state_path,
-            )
-            .await
-            .context("failed to fetch Google Sheets row")?;
+            let response = run_spreadsheet_attempt(ctx, &SheetsOperation::GetValues(&options))
+                .await
+                .context("failed to fetch Google Sheets row")?;
             write_first_row_line(out, &response)
         }
         SheetsValuesCommand::GetColumn {
@@ -4570,15 +4213,9 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                 value_render_option.into(),
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::GetValues(&options),
-                state_path,
-            )
-            .await
-            .context("failed to fetch Google Sheets column")?;
+            let response = run_spreadsheet_attempt(ctx, &SheetsOperation::GetValues(&options))
+                .await
+                .context("failed to fetch Google Sheets column")?;
             write_first_column_lines(out, &response)
         }
         SheetsValuesCommand::GetTable {
@@ -4593,15 +4230,9 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                 value_render_option.into(),
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::GetValues(&options),
-                state_path,
-            )
-            .await
-            .context("failed to fetch Google Sheets table")?;
+            let response = run_spreadsheet_attempt(ctx, &SheetsOperation::GetValues(&options))
+                .await
+                .context("failed to fetch Google Sheets table")?;
             write_table_lines(out, &response, format)
         }
         SheetsValuesCommand::Get {
@@ -4617,15 +4248,9 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                     value_render_option.into(),
                     spreadsheets_url,
                 );
-                let response = run_spreadsheet_attempt(
-                    config,
-                    store,
-                    account_override,
-                    &SheetsOperation::GetValues(&options),
-                    state_path,
-                )
-                .await
-                .context("failed to read Google Sheets ValueRange")?;
+                let response = run_spreadsheet_attempt(ctx, &SheetsOperation::GetValues(&options))
+                    .await
+                    .context("failed to read Google Sheets ValueRange")?;
                 write_json_line(out, &response, "failed to serialize Sheets ValueRange")
             } else if !ranges.is_empty() {
                 let options = batch_get_values_options(
@@ -4634,15 +4259,10 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                     value_render_option.into(),
                     spreadsheets_url,
                 );
-                let response = run_spreadsheet_attempt(
-                    config,
-                    store,
-                    account_override,
-                    &SheetsOperation::BatchGetValues(&options),
-                    state_path,
-                )
-                .await
-                .context("failed to read Google Sheets ValueRanges")?;
+                let response =
+                    run_spreadsheet_attempt(ctx, &SheetsOperation::BatchGetValues(&options))
+                        .await
+                        .context("failed to read Google Sheets ValueRanges")?;
                 write_json_line(
                     out,
                     &response,
@@ -4668,15 +4288,10 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                     value_input_option.into(),
                     spreadsheets_url,
                 );
-                let response = run_spreadsheet_attempt(
-                    config,
-                    store,
-                    account_override,
-                    &SheetsOperation::UpdateValues(&options),
-                    state_path,
-                )
-                .await
-                .context("failed to update Google Sheets values")?;
+                let response =
+                    run_spreadsheet_attempt(ctx, &SheetsOperation::UpdateValues(&options))
+                        .await
+                        .context("failed to update Google Sheets values")?;
                 write_json_line(
                     out,
                     &response,
@@ -4688,15 +4303,10 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                     request_body,
                     spreadsheets_url,
                 );
-                let response = run_spreadsheet_attempt(
-                    config,
-                    store,
-                    account_override,
-                    &SheetsOperation::BatchUpdateValues(&options),
-                    state_path,
-                )
-                .await
-                .context("failed to batch update Google Sheets values")?;
+                let response =
+                    run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateValues(&options))
+                        .await
+                        .context("failed to batch update Google Sheets values")?;
                 write_json_line(
                     out,
                     &response,
@@ -4719,15 +4329,9 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                 value_input_option.into(),
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::UpdateValues(&options),
-                state_path,
-            )
-            .await
-            .context("failed to update Google Sheets table")?;
+            let response = run_spreadsheet_attempt(ctx, &SheetsOperation::UpdateValues(&options))
+                .await
+                .context("failed to update Google Sheets table")?;
             write_json_line(
                 out,
                 &response,
@@ -4748,15 +4352,9 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                 value_input_option.into(),
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::UpdateValues(&options),
-                state_path,
-            )
-            .await
-            .context("failed to update Google Sheets cell")?;
+            let response = run_spreadsheet_attempt(ctx, &SheetsOperation::UpdateValues(&options))
+                .await
+                .context("failed to update Google Sheets cell")?;
             write_json_line(
                 out,
                 &response,
@@ -4777,15 +4375,9 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                 value_input_option.into(),
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::UpdateValues(&options),
-                state_path,
-            )
-            .await
-            .context("failed to update Google Sheets row")?;
+            let response = run_spreadsheet_attempt(ctx, &SheetsOperation::UpdateValues(&options))
+                .await
+                .context("failed to update Google Sheets row")?;
             write_json_line(
                 out,
                 &response,
@@ -4806,15 +4398,9 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                 value_input_option.into(),
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::UpdateValues(&options),
-                state_path,
-            )
-            .await
-            .context("failed to update Google Sheets column")?;
+            let response = run_spreadsheet_attempt(ctx, &SheetsOperation::UpdateValues(&options))
+                .await
+                .context("failed to update Google Sheets column")?;
             write_json_line(
                 out,
                 &response,
@@ -4838,15 +4424,9 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                 insert_data_option.into(),
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::AppendValues(&options),
-                state_path,
-            )
-            .await
-            .context("failed to append Google Sheets values")?;
+            let response = run_spreadsheet_attempt(ctx, &SheetsOperation::AppendValues(&options))
+                .await
+                .context("failed to append Google Sheets values")?;
             write_json_line(
                 out,
                 &response,
@@ -4869,15 +4449,9 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                 insert_data_option.into(),
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::AppendValues(&options),
-                state_path,
-            )
-            .await
-            .context("failed to append Google Sheets row")?;
+            let response = run_spreadsheet_attempt(ctx, &SheetsOperation::AppendValues(&options))
+                .await
+                .context("failed to append Google Sheets row")?;
             write_json_line(
                 out,
                 &response,
@@ -4900,15 +4474,9 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                 insert_data_option.into(),
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::AppendValues(&options),
-                state_path,
-            )
-            .await
-            .context("failed to append Google Sheets column")?;
+            let response = run_spreadsheet_attempt(ctx, &SheetsOperation::AppendValues(&options))
+                .await
+                .context("failed to append Google Sheets column")?;
             write_json_line(
                 out,
                 &response,
@@ -4932,15 +4500,9 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
                 insert_data_option.into(),
                 spreadsheets_url,
             );
-            let response = run_spreadsheet_attempt(
-                config,
-                store,
-                account_override,
-                &SheetsOperation::AppendValues(&options),
-                state_path,
-            )
-            .await
-            .context("failed to append Google Sheets table")?;
+            let response = run_spreadsheet_attempt(ctx, &SheetsOperation::AppendValues(&options))
+                .await
+                .context("failed to append Google Sheets table")?;
             write_json_line(
                 out,
                 &response,
@@ -4954,15 +4516,10 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
         } => {
             if let Some(range) = range {
                 let options = clear_values_options(spreadsheet_id.clone(), range, spreadsheets_url);
-                let response = run_spreadsheet_attempt(
-                    config,
-                    store,
-                    account_override,
-                    &SheetsOperation::ClearValues(&options),
-                    state_path,
-                )
-                .await
-                .context("failed to clear Google Sheets values")?;
+                let response =
+                    run_spreadsheet_attempt(ctx, &SheetsOperation::ClearValues(&options))
+                        .await
+                        .context("failed to clear Google Sheets values")?;
                 write_json_line(
                     out,
                     &response,
@@ -4971,15 +4528,10 @@ pub(super) async fn run_values_unified_to<S: AccountStore>(
             } else if !ranges.is_empty() {
                 let options =
                     batch_clear_values_options(spreadsheet_id.clone(), ranges, spreadsheets_url);
-                let response = run_spreadsheet_attempt(
-                    config,
-                    store,
-                    account_override,
-                    &SheetsOperation::BatchClearValues(&options),
-                    state_path,
-                )
-                .await
-                .context("failed to batch clear Google Sheets values")?;
+                let response =
+                    run_spreadsheet_attempt(ctx, &SheetsOperation::BatchClearValues(&options))
+                        .await
+                        .context("failed to batch clear Google Sheets values")?;
                 write_json_line(
                     out,
                     &response,
@@ -5017,29 +4569,20 @@ pub(super) async fn run_batch_update_to<S: AccountStore>(
 }
 
 pub(super) async fn run_batch_update_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     spreadsheet_id: String,
     requests: String,
     input: &mut impl Read,
     out: &mut impl Write,
     spreadsheets_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let request_body =
         read_request_body(&requests, input, "Google Sheets Batch Update request body")?;
     let options =
         batch_update_spreadsheet_options(spreadsheet_id.clone(), request_body, spreadsheets_url);
-    let response = run_spreadsheet_attempt(
-        config,
-        store,
-        account_override,
-        &SheetsOperation::BatchUpdateSpreadsheet(&options),
-        state_path,
-    )
-    .await
-    .context("failed to apply Google Sheets Batch Update")?;
+    let response = run_spreadsheet_attempt(ctx, &SheetsOperation::BatchUpdateSpreadsheet(&options))
+        .await
+        .context("failed to apply Google Sheets Batch Update")?;
 
     write_json_line(
         out,
@@ -5049,40 +4592,26 @@ pub(super) async fn run_batch_update_unified_to<S: AccountStore>(
 }
 
 async fn run_spreadsheet_attempt<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     operation: &SheetsOperation<'_>,
-    state_path: Option<&Path>,
 ) -> Result<serde_json::Value, SheetsError> {
     let target_resource_key = resource_key("sheets", operation.spreadsheet_id());
-    run_with_sheets_unified_access(
-        config,
-        store,
-        account_override,
-        &target_resource_key,
-        operation,
-        state_path,
-    )
-    .await
+    run_with_sheets_unified_access(ctx, &target_resource_key, operation).await
 }
 
 async fn run_with_sheets_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     operation: &SheetsOperation<'_>,
-    state_path: Option<&Path>,
 ) -> Result<serde_json::Value, SheetsError> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, serde_json::Value, SheetsError> {
             Box::pin(run_sheets_access_as_account(
-                config, store, operation, account,
+                ctx.config, ctx.store, operation, account,
             ))
         },
         is_target_access_failure,

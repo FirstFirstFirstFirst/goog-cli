@@ -1,3 +1,4 @@
+use crate::commands::CommandContext;
 use std::io::{Read, Write};
 use std::path::Path;
 
@@ -68,28 +69,32 @@ pub(crate) async fn run_insert_markdown_unified_to<S: AccountStore>(
     err: &mut impl Write,
 ) -> Result<()> {
     let document_map = get_tab_document_map_unified(
-        target.config,
-        target.store,
-        target.account_override,
+        &CommandContext::new(
+            target.config,
+            target.store,
+            target.account_override,
+            target.state_path,
+        ),
         command.document_id.clone(),
         command.tab_id.as_deref(),
         target.documents_url,
-        target.state_path,
     )
     .await?;
     let change = prepare_insert_markdown_change(&document_map, &command)?;
     write_markdown_warnings(err, &command.markdown.warnings)?;
     apply_or_preview_docs_change_unified(
-        target.config,
-        target.store,
-        target.account_override,
+        &CommandContext::new(
+            target.config,
+            target.store,
+            target.account_override,
+            target.state_path,
+        ),
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         target.documents_url,
-        target.state_path,
     )
     .await
 }
@@ -101,28 +106,32 @@ pub(crate) async fn run_replace_markdown_unified_to<S: AccountStore>(
     err: &mut impl Write,
 ) -> Result<()> {
     let document_map = get_tab_document_map_unified(
-        target.config,
-        target.store,
-        target.account_override,
+        &CommandContext::new(
+            target.config,
+            target.store,
+            target.account_override,
+            target.state_path,
+        ),
         command.document_id.clone(),
         command.tab_id.as_deref(),
         target.documents_url,
-        target.state_path,
     )
     .await?;
     let change = prepare_replace_markdown_change(&document_map, &command)?;
     write_markdown_warnings(err, &command.markdown.warnings)?;
     apply_or_preview_docs_change_unified(
-        target.config,
-        target.store,
-        target.account_override,
+        &CommandContext::new(
+            target.config,
+            target.store,
+            target.account_override,
+            target.state_path,
+        ),
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         target.documents_url,
-        target.state_path,
     )
     .await
 }
@@ -166,12 +175,14 @@ async fn create_blank_document<S: AccountStore>(
             folder.clone(),
         );
         let file = crate::commands::drive::create_file_with_drive_unified_access(
-            target.config,
-            target.store,
-            target.account_override,
+            &CommandContext::new(
+                target.config,
+                target.store,
+                target.account_override,
+                target.state_path,
+            ),
             &resource_key("drive", folder),
             &options,
-            target.state_path,
         )
         .await
         .context("failed to create Google Docs Document")?;
@@ -224,13 +235,15 @@ async fn fill_new_document<S: AccountStore>(
     let change =
         PreparedDocsChange::Markdown(MarkdownDocsChange::for_new_document(write, markdown));
     apply_docs_change_requests_unified(
-        target.config,
-        target.store,
-        target.account_override,
+        &CommandContext::new(
+            target.config,
+            target.store,
+            target.account_override,
+            target.state_path,
+        ),
         document_id.to_string(),
         change,
         target.documents_url,
-        target.state_path,
     )
     .await?;
     Ok(())
@@ -242,12 +255,14 @@ async fn create_tabs<S: AccountStore>(
     paths: &[Vec<String>],
 ) -> Result<Vec<String>> {
     let (document, _) = get_document_unified_with_account(
-        target.config,
-        target.store,
-        target.account_override,
+        &CommandContext::new(
+            target.config,
+            target.store,
+            target.account_override,
+            target.state_path,
+        ),
         document_id.to_string(),
         target.documents_url,
-        target.state_path,
     )
     .await?;
     let first_tab = first_tab_id(&document).context("the new Document has no tab")?;
@@ -287,12 +302,14 @@ async fn create_tabs<S: AccountStore>(
             target.documents_url,
         );
         let response = run_with_docs_unified_access(
-            target.config,
-            target.store,
-            target.account_override,
+            &CommandContext::new(
+                target.config,
+                target.store,
+                target.account_override,
+                target.state_path,
+            ),
             &resource_key("docs", document_id),
             DocsAccessAttempt::BatchUpdate(&options),
-            target.state_path,
         )
         .await
         .context("failed to create the Document's tabs")?;

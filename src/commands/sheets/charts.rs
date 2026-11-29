@@ -1,3 +1,4 @@
+use crate::commands::CommandContext;
 use std::io::Write;
 use std::path::Path;
 
@@ -134,11 +135,13 @@ async fn read_chart_metadata<S: AccountStore>(
         target.spreadsheets_url,
     );
     run_spreadsheet_attempt(
-        target.config,
-        target.store,
-        target.account_override,
+        &CommandContext::new(
+            target.config,
+            target.store,
+            target.account_override,
+            target.state_path,
+        ),
         &SheetsOperation::GetSpreadsheet(&options),
-        target.state_path,
     )
     .await
     .context("failed to read Google Sheets charts")
@@ -152,11 +155,13 @@ async fn apply<S: AccountStore>(
     let options =
         batch_update_spreadsheet_options(spreadsheet_id, request_body, target.spreadsheets_url);
     Ok(run_spreadsheet_attempt(
-        target.config,
-        target.store,
-        target.account_override,
+        &CommandContext::new(
+            target.config,
+            target.store,
+            target.account_override,
+            target.state_path,
+        ),
         &SheetsOperation::BatchUpdateSpreadsheet(&options),
-        target.state_path,
     )
     .await?)
 }

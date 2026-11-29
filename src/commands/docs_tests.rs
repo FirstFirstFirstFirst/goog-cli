@@ -1,3 +1,4 @@
+use crate::commands::CommandContext;
 use chrono::{Duration, Utc};
 use wiremock::matchers::{body_json, body_string_contains, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -526,9 +527,7 @@ async fn run_compare_unified_records_and_replays_the_resolved_account() {
     let documents_url = format!("{}/docs/v1/documents", server.uri());
 
     run_compare_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         CompareDocumentsCommand {
             source_document_id: "source-123".into(),
             target_document_id: "target-456".into(),
@@ -546,7 +545,6 @@ async fn run_compare_unified_records_and_replays_the_resolved_account() {
         },
         &mut out,
         Some(&documents_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -593,9 +591,7 @@ async fn run_compare_unified_uses_and_replays_distinct_document_accounts() {
     let documents_url = format!("{}/docs/v1/documents", server.uri());
 
     run_compare_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, None),
         CompareDocumentsCommand {
             source_document_id: "source-123".into(),
             target_document_id: "target-456".into(),
@@ -613,7 +609,6 @@ async fn run_compare_unified_uses_and_replays_distinct_document_accounts() {
         },
         &mut out,
         Some(&documents_url),
-        None,
     )
     .await
     .unwrap();
@@ -5980,15 +5975,12 @@ async fn run_get_unified_tries_mapped_account_before_active_account() {
     let documents_url = format!("{}/docs/v1/documents", server.uri());
 
     run_get_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "document-123".into(),
         None,
         false,
         &mut out,
         Some(&documents_url),
-        Some(&state_path),
         None,
     )
     .await
@@ -6026,16 +6018,13 @@ async fn run_map_unified_falls_back_and_maps_successful_account() {
     let documents_url = format!("{}/docs/v1/documents", server.uri());
 
     run_map_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "document-123".into(),
         None,
         DocsMapType::All,
         false,
         &mut out,
         Some(&documents_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -6076,16 +6065,13 @@ async fn run_search_text_unified_falls_back_without_changing_json_shape() {
     let documents_url = format!("{}/docs/v1/documents", server.uri());
 
     run_search_text_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "document-123".into(),
         None,
         "Plan".into(),
         true,
         &mut out,
         Some(&documents_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -6128,16 +6114,13 @@ async fn run_get_content_unified_falls_back_without_changing_json_shape() {
     let documents_url = format!("{}/docs/v1/documents", server.uri());
 
     run_get_content_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "document-123".into(),
         None,
         ContentSelector::Entry(3),
         true,
         &mut out,
         Some(&documents_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -6180,42 +6163,48 @@ async fn high_level_docs_unified_commands_do_not_fallback_for_explicit_account()
     let documents_url = format!("{}/docs/v1/documents", server.uri());
 
     let map = run_map_unified_to(
-        &config,
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(
+            &config,
+            &store,
+            Some("alice@example.com"),
+            Some(&state_path),
+        ),
         "map-document".into(),
         None,
         DocsMapType::All,
         false,
         &mut Vec::new(),
         Some(&documents_url),
-        Some(&state_path),
     )
     .await;
     let search = run_search_text_unified_to(
-        &config,
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(
+            &config,
+            &store,
+            Some("alice@example.com"),
+            Some(&state_path),
+        ),
         "search-document".into(),
         None,
         "Plan".into(),
         true,
         &mut Vec::new(),
         Some(&documents_url),
-        Some(&state_path),
     )
     .await;
     let content = run_get_content_unified_to(
-        &config,
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(
+            &config,
+            &store,
+            Some("alice@example.com"),
+            Some(&state_path),
+        ),
         "content-document".into(),
         None,
         ContentSelector::Entry(1),
         true,
         &mut Vec::new(),
         Some(&documents_url),
-        Some(&state_path),
     )
     .await;
 
@@ -6269,15 +6258,12 @@ async fn run_get_unified_falls_back_on_target_access_failure_and_repairs_stale_m
     let documents_url = format!("{}/docs/v1/documents", server.uri());
 
     run_get_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "document-123".into(),
         None,
         false,
         &mut out,
         Some(&documents_url),
-        Some(&state_path),
         None,
     )
     .await
@@ -6324,15 +6310,17 @@ async fn run_get_unified_does_not_fallback_for_explicit_account_but_maps_success
 
     let mut denied_out = Vec::new();
     let denied = run_get_unified_to(
-        &config,
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(
+            &config,
+            &store,
+            Some("alice@example.com"),
+            Some(&state_path),
+        ),
         "document-123".into(),
         None,
         false,
         &mut denied_out,
         Some(&documents_url),
-        Some(&state_path),
         None,
     )
     .await;
@@ -6344,15 +6332,12 @@ async fn run_get_unified_does_not_fallback_for_explicit_account_but_maps_success
 
     let mut mapped_out = Vec::new();
     run_get_unified_to(
-        &config,
-        &store,
-        Some("bob@example.com"),
+        &CommandContext::new(&config, &store, Some("bob@example.com"), Some(&state_path)),
         "document-456".into(),
         None,
         false,
         &mut mapped_out,
         Some(&documents_url),
-        Some(&state_path),
         None,
     )
     .await
@@ -6385,15 +6370,12 @@ async fn run_get_unified_does_not_fallback_on_non_target_api_error() {
     let documents_url = format!("{}/docs/v1/documents", server.uri());
 
     let result = run_get_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "document-123".into(),
         None,
         false,
         &mut out,
         Some(&documents_url),
-        Some(&state_path),
         None,
     )
     .await;
@@ -6451,15 +6433,12 @@ async fn run_batch_update_unified_uses_same_fallback_and_mapping_behavior_for_wr
     let documents_url = format!("{}/docs/v1/documents", server.uri());
 
     run_batch_update_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "document-123".into(),
         request_path.to_string_lossy().into_owned(),
         &mut input,
         &mut out,
         Some(&documents_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -7678,9 +7657,12 @@ async fn run_export_markdown_prints_one_tab_and_reports_losses_on_stderr() {
     let mut err = Vec::new();
 
     run_export_markdown_unified_to(
-        &multi_account_config(),
-        &multi_account_store(),
-        Some("alice@example.com"),
+        &CommandContext::new(
+            &multi_account_config(),
+            &multi_account_store(),
+            Some("alice@example.com"),
+            Some(&state_path),
+        ),
         ExportMarkdownCommand {
             document_id: "document-123".into(),
             tab_id: Some("plan".into()),
@@ -7689,7 +7671,6 @@ async fn run_export_markdown_prints_one_tab_and_reports_losses_on_stderr() {
         &mut out,
         &mut err,
         Some(&documents_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -7713,9 +7694,12 @@ async fn run_export_markdown_writes_every_tab_to_a_file() {
     let mut err = Vec::new();
 
     run_export_markdown_unified_to(
-        &multi_account_config(),
-        &multi_account_store(),
-        Some("alice@example.com"),
+        &CommandContext::new(
+            &multi_account_config(),
+            &multi_account_store(),
+            Some("alice@example.com"),
+            Some(&state_path),
+        ),
         ExportMarkdownCommand {
             document_id: "document-123".into(),
             tab_id: None,
@@ -7724,7 +7708,6 @@ async fn run_export_markdown_writes_every_tab_to_a_file() {
         &mut out,
         &mut err,
         Some(&documents_url),
-        Some(&state_path),
     )
     .await
     .unwrap();

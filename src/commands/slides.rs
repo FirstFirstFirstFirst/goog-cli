@@ -1,6 +1,6 @@
+use super::CommandContext;
 use std::future::Future;
 use std::io::{Read, Write};
-use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 
@@ -31,6 +31,7 @@ pub fn run<S: AccountStore>(
     output_json_by_default: bool,
     quiet: bool,
 ) -> Result<()> {
+    let ctx = &CommandContext::new(config, store, account_override, None);
     cmd.normalize_presentation_id();
     match cmd {
         SlidesCommand::List {
@@ -42,9 +43,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(super::drive::run_slides_list_command_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 limit,
                 all,
                 folder,
@@ -57,12 +56,9 @@ pub fn run<S: AccountStore>(
         }
         SlidesCommand::Create { title, folder } => match folder {
             Some(folder) => run_with_runtime(super::drive::run_create_file_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 CreateFileOptions::new(CreatedFileKind::Presentation, title, folder),
                 &mut std::io::stdout(),
-                None,
             )),
             None => {
                 let client = AuthClient::from_config(config.clone(), store, account_override)?;
@@ -181,13 +177,10 @@ pub fn run<S: AccountStore>(
             request.export_pptx = export_pptx.map(Into::into);
             request.export_pdf = export_pdf.map(Into::into);
             run_with_runtime(run_deck_inspect_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 request,
                 super::drive::should_emit_json(json, output_json_by_default),
                 &mut std::io::stdout(),
-                None,
             ))
         }
         SlidesCommand::Get {
@@ -195,14 +188,11 @@ pub fn run<S: AccountStore>(
             fields,
             json,
         } => run_with_runtime(run_get_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             presentation_id,
             fields,
             super::drive::should_emit_json(json, output_json_by_default),
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::BatchUpdate {
@@ -211,14 +201,11 @@ pub fn run<S: AccountStore>(
         } => {
             let mut stdin = std::io::stdin();
             run_with_runtime(run_batch_update_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 presentation_id,
                 requests,
                 &mut stdin,
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -231,9 +218,7 @@ pub fn run<S: AccountStore>(
                     layout,
                 },
         } => run_with_runtime(run_slide_create_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             SlideCreateRequest {
                 presentation_id,
                 object_id,
@@ -241,7 +226,6 @@ pub fn run<S: AccountStore>(
                 layout,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Slide {
@@ -253,9 +237,7 @@ pub fn run<S: AccountStore>(
                     insertion_index,
                 },
         } => run_with_runtime(run_slide_duplicate_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             SlideDuplicateRequest {
                 presentation_id,
                 page_id,
@@ -263,7 +245,6 @@ pub fn run<S: AccountStore>(
                 insertion_index,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Slide {
@@ -274,16 +255,13 @@ pub fn run<S: AccountStore>(
                     insertion_index,
                 },
         } => run_with_runtime(run_slide_move_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             SlideMoveRequest {
                 presentation_id,
                 page_ids,
                 insertion_index,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Slide {
@@ -293,15 +271,12 @@ pub fn run<S: AccountStore>(
                     page_id,
                 },
         } => run_with_runtime(run_slide_delete_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             SlideDeleteRequest {
                 presentation_id,
                 page_id,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Slide {
@@ -312,16 +287,13 @@ pub fn run<S: AccountStore>(
                     color,
                 },
         } => run_with_runtime(run_slide_background_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             SlideBackgroundRequest {
                 presentation_id,
                 page_id,
                 color,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Object {
@@ -335,9 +307,7 @@ pub fn run<S: AccountStore>(
                     scale_y,
                 },
         } => run_with_runtime(run_object_move_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ObjectMoveRequest {
                 presentation_id,
                 object_id,
@@ -348,7 +318,6 @@ pub fn run<S: AccountStore>(
             },
             &mut std::io::stdout(),
             None,
-            None,
         )),
         SlidesCommand::Object {
             command:
@@ -357,15 +326,12 @@ pub fn run<S: AccountStore>(
                     object_id,
                 },
         } => run_with_runtime(run_object_delete_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ObjectDeleteRequest {
                 presentation_id,
                 object_id,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Object {
@@ -376,16 +342,13 @@ pub fn run<S: AccountStore>(
                     operation,
                 },
         } => run_with_runtime(run_object_order_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ObjectOrderRequest {
                 presentation_id,
                 object_ids,
                 operation,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Object {
@@ -396,16 +359,13 @@ pub fn run<S: AccountStore>(
                     group_id,
                 },
         } => run_with_runtime(run_object_group_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ObjectGroupRequest {
                 presentation_id,
                 object_ids,
                 group_id,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Object {
@@ -415,15 +375,12 @@ pub fn run<S: AccountStore>(
                     object_ids,
                 },
         } => run_with_runtime(run_object_ungroup_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ObjectUngroupRequest {
                 presentation_id,
                 object_ids,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Object {
@@ -436,9 +393,7 @@ pub fn run<S: AccountStore>(
                     outline_weight,
                 },
         } => run_with_runtime(run_object_style_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ObjectStyleRequest {
                 presentation_id,
                 object_id,
@@ -447,7 +402,6 @@ pub fn run<S: AccountStore>(
                 outline_weight,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Object {
@@ -459,9 +413,7 @@ pub fn run<S: AccountStore>(
                     weight,
                 },
         } => run_with_runtime(run_object_line_style_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ObjectLineStyleRequest {
                 presentation_id,
                 object_id,
@@ -469,7 +421,6 @@ pub fn run<S: AccountStore>(
                 weight,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Object {
@@ -487,9 +438,7 @@ pub fn run<S: AccountStore>(
                     end_index,
                 },
         } => run_with_runtime(run_object_text_style_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ObjectTextStyleRequest {
                 presentation_id,
                 object_id,
@@ -504,7 +453,6 @@ pub fn run<S: AccountStore>(
             },
             &mut std::io::stdout(),
             None,
-            None,
         )),
         SlidesCommand::Object {
             command:
@@ -515,9 +463,7 @@ pub fn run<S: AccountStore>(
                     index,
                 },
         } => run_with_runtime(run_object_insert_text_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ObjectInsertTextRequest {
                 presentation_id,
                 object_id,
@@ -525,7 +471,6 @@ pub fn run<S: AccountStore>(
                 index,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Object {
@@ -538,9 +483,7 @@ pub fn run<S: AccountStore>(
                     end_index,
                 },
         } => run_with_runtime(run_object_delete_text_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ObjectDeleteTextRequest {
                 presentation_id,
                 object_id,
@@ -549,7 +492,6 @@ pub fn run<S: AccountStore>(
                 end_index,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Object {
@@ -561,9 +503,7 @@ pub fn run<S: AccountStore>(
                     description,
                 },
         } => run_with_runtime(run_object_alt_text_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ObjectAltTextRequest {
                 presentation_id,
                 object_id,
@@ -571,7 +511,6 @@ pub fn run<S: AccountStore>(
                 description,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Object {
@@ -583,9 +522,7 @@ pub fn run<S: AccountStore>(
                     method,
                 },
         } => run_with_runtime(run_object_replace_image_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ObjectReplaceImageRequest {
                 presentation_id,
                 image_id,
@@ -593,7 +530,6 @@ pub fn run<S: AccountStore>(
                 method,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::TextBox {
@@ -606,9 +542,7 @@ pub fn run<S: AccountStore>(
             width,
             height,
         } => run_with_runtime(run_text_box_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             TextBoxRequest {
                 presentation_id,
                 page_id,
@@ -621,7 +555,6 @@ pub fn run<S: AccountStore>(
             },
             &mut std::io::stdout(),
             None,
-            None,
         )),
         SlidesCommand::Image {
             presentation_id,
@@ -633,9 +566,7 @@ pub fn run<S: AccountStore>(
             width,
             height,
         } => run_with_runtime(run_image_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ImageRequest {
                 presentation_id,
                 page_id,
@@ -648,7 +579,6 @@ pub fn run<S: AccountStore>(
             },
             &mut std::io::stdout(),
             None,
-            None,
         )),
         SlidesCommand::Video {
             presentation_id,
@@ -660,9 +590,7 @@ pub fn run<S: AccountStore>(
             width,
             height,
         } => run_with_runtime(run_video_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             VideoRequest {
                 presentation_id,
                 page_id,
@@ -674,7 +602,6 @@ pub fn run<S: AccountStore>(
                 height,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Table {
@@ -688,9 +615,7 @@ pub fn run<S: AccountStore>(
             width,
             height,
         } => run_with_runtime(run_table_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             TableRequest {
                 presentation_id,
                 page_id,
@@ -704,7 +629,6 @@ pub fn run<S: AccountStore>(
             },
             &mut std::io::stdout(),
             None,
-            None,
         )),
         SlidesCommand::TableFill {
             presentation_id,
@@ -714,9 +638,7 @@ pub fn run<S: AccountStore>(
             start_row,
             start_column,
         } => run_with_runtime(run_table_fill_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             TableFillRequest {
                 presentation_id,
                 table_id,
@@ -727,7 +649,6 @@ pub fn run<S: AccountStore>(
             },
             &mut std::io::stdout(),
             None,
-            None,
         )),
         SlidesCommand::TableInsertRows {
             presentation_id,
@@ -737,9 +658,7 @@ pub fn run<S: AccountStore>(
             number,
             below,
         } => run_with_runtime(run_table_insert_rows_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             TableInsertRowsRequest {
                 presentation_id,
                 table_id,
@@ -750,7 +669,6 @@ pub fn run<S: AccountStore>(
             },
             &mut std::io::stdout(),
             None,
-            None,
         )),
         SlidesCommand::TableDeleteRow {
             presentation_id,
@@ -758,9 +676,7 @@ pub fn run<S: AccountStore>(
             reference_row,
             reference_column,
         } => run_with_runtime(run_table_delete_row_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             TableDeleteRowRequest {
                 presentation_id,
                 table_id,
@@ -768,7 +684,6 @@ pub fn run<S: AccountStore>(
                 reference_column,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::TableInsertColumns {
@@ -779,9 +694,7 @@ pub fn run<S: AccountStore>(
             number,
             right,
         } => run_with_runtime(run_table_insert_columns_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             TableInsertColumnsRequest {
                 presentation_id,
                 table_id,
@@ -792,7 +705,6 @@ pub fn run<S: AccountStore>(
             },
             &mut std::io::stdout(),
             None,
-            None,
         )),
         SlidesCommand::TableDeleteColumn {
             presentation_id,
@@ -800,9 +712,7 @@ pub fn run<S: AccountStore>(
             reference_row,
             reference_column,
         } => run_with_runtime(run_table_delete_column_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             TableDeleteColumnRequest {
                 presentation_id,
                 table_id,
@@ -810,7 +720,6 @@ pub fn run<S: AccountStore>(
                 reference_column,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::TableMergeCells {
@@ -821,9 +730,7 @@ pub fn run<S: AccountStore>(
             row_span,
             column_span,
         } => run_with_runtime(run_table_merge_cells_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             TableMergeCellsRequest {
                 presentation_id,
                 table_id,
@@ -834,7 +741,6 @@ pub fn run<S: AccountStore>(
             },
             &mut std::io::stdout(),
             None,
-            None,
         )),
         SlidesCommand::TableUnmergeCells {
             presentation_id,
@@ -844,9 +750,7 @@ pub fn run<S: AccountStore>(
             row_span,
             column_span,
         } => run_with_runtime(run_table_unmerge_cells_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             TableUnmergeCellsRequest {
                 presentation_id,
                 table_id,
@@ -856,7 +760,6 @@ pub fn run<S: AccountStore>(
                 column_span,
             },
             &mut std::io::stdout(),
-            None,
             None,
         )),
         SlidesCommand::Shape {
@@ -869,9 +772,7 @@ pub fn run<S: AccountStore>(
             width,
             height,
         } => run_with_runtime(run_shape_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ShapeRequest {
                 presentation_id,
                 page_id,
@@ -884,7 +785,6 @@ pub fn run<S: AccountStore>(
             },
             &mut std::io::stdout(),
             None,
-            None,
         )),
         SlidesCommand::Line {
             presentation_id,
@@ -896,9 +796,7 @@ pub fn run<S: AccountStore>(
             width,
             height,
         } => run_with_runtime(run_line_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             LineRequest {
                 presentation_id,
                 page_id,
@@ -911,7 +809,6 @@ pub fn run<S: AccountStore>(
             },
             &mut std::io::stdout(),
             None,
-            None,
         )),
         SlidesCommand::ReplaceText {
             presentation_id,
@@ -920,9 +817,7 @@ pub fn run<S: AccountStore>(
             match_case,
             page_ids,
         } => run_with_runtime(run_replace_text_unified_to(
-            config,
-            store,
-            account_override,
+            ctx,
             ReplaceTextRequest {
                 presentation_id,
                 find,
@@ -932,30 +827,27 @@ pub fn run<S: AccountStore>(
             },
             &mut std::io::stdout(),
             None,
-            None,
         )),
     }
 }
 
 pub(super) async fn run_deck_inspect_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: InspectDeckRequest,
     json: bool,
     out: &mut impl Write,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let target_resource_key = resource_key("slides", &request.presentation_id);
     let report = UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         &target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, InspectDeckReport, InspectDeckError> {
             let request = request.clone();
             Box::pin(async move {
-                let client = AuthClient::from_config(config.clone(), store, Some(&account))?;
+                let client =
+                    AuthClient::from_config(ctx.config.clone(), ctx.store, Some(&account))?;
                 inspect_deck(&client, &request).await
             })
         },
@@ -1031,15 +923,12 @@ pub(super) async fn run_create_to<S: AccountStore>(
 }
 
 pub(super) async fn run_get_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     presentation_id: String,
     fields: Option<String>,
     json: bool,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let mut options = GetPresentationOptions::new(presentation_id.clone());
     if let Some(fields) = fields {
@@ -1051,12 +940,9 @@ pub(super) async fn run_get_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let presentation = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::Get(&options),
-        state_path,
     )
     .await
     .context("failed to read Google Slides presentation")?;
@@ -1100,15 +986,12 @@ fn array_len_field(value: &serde_json::Value, key: &str) -> usize {
 }
 
 pub(super) async fn run_batch_update_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     presentation_id: String,
     requests: String,
     input: &mut impl Read,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let request_body = read_request_body(&requests, input)?;
     let mut options = BatchUpdatePresentationOptions::new(presentation_id.clone(), request_body);
@@ -1118,12 +1001,9 @@ pub(super) async fn run_batch_update_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to apply Google Slides Batch Update")?;
@@ -1144,13 +1024,10 @@ pub(super) struct SlideCreateRequest {
 }
 
 pub(super) async fn run_slide_create_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: SlideCreateRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_slide_create_batch_update(request);
@@ -1161,12 +1038,9 @@ pub(super) async fn run_slide_create_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to create Google Slides slide")?;
@@ -1211,13 +1085,10 @@ pub(super) struct SlideDuplicateRequest {
 }
 
 pub(super) async fn run_slide_duplicate_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: SlideDuplicateRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_slide_duplicate_batch_update(request);
@@ -1228,12 +1099,9 @@ pub(super) async fn run_slide_duplicate_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to duplicate Google Slides slide")?;
@@ -1285,13 +1153,10 @@ pub(super) struct SlideMoveRequest {
 }
 
 pub(super) async fn run_slide_move_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: SlideMoveRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_slide_move_batch_update(request)?;
@@ -1302,12 +1167,9 @@ pub(super) async fn run_slide_move_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to move Google Slides slide")?;
@@ -1345,13 +1207,10 @@ pub(super) struct SlideDeleteRequest {
 }
 
 pub(super) async fn run_slide_delete_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: SlideDeleteRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_slide_delete_batch_update(request);
@@ -1362,12 +1221,9 @@ pub(super) async fn run_slide_delete_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to delete Google Slides slide")?;
@@ -1391,13 +1247,10 @@ pub(super) struct SlideBackgroundRequest {
 }
 
 pub(super) async fn run_slide_background_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: SlideBackgroundRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_slide_background_batch_update(request)?;
@@ -1408,12 +1261,9 @@ pub(super) async fn run_slide_background_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to set Google Slides slide background")?;
@@ -1460,13 +1310,10 @@ pub(super) struct ObjectMoveRequest {
 }
 
 pub(super) async fn run_object_move_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ObjectMoveRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_object_move_batch_update(request);
@@ -1477,12 +1324,9 @@ pub(super) async fn run_object_move_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to move Google Slides object")?;
@@ -1522,13 +1366,10 @@ pub(super) struct ObjectOrderRequest {
 }
 
 pub(super) async fn run_object_order_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ObjectOrderRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_object_order_batch_update(request);
@@ -1539,12 +1380,9 @@ pub(super) async fn run_object_order_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to arrange Google Slides objects")?;
@@ -1577,13 +1415,10 @@ pub(super) struct ObjectGroupRequest {
 }
 
 pub(super) async fn run_object_group_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ObjectGroupRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_object_group_batch_update(request)?;
@@ -1594,12 +1429,9 @@ pub(super) async fn run_object_group_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to group Google Slides objects")?;
@@ -1640,13 +1472,10 @@ pub(super) struct ObjectUngroupRequest {
 }
 
 pub(super) async fn run_object_ungroup_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ObjectUngroupRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_object_ungroup_batch_update(request)?;
@@ -1657,12 +1486,9 @@ pub(super) async fn run_object_ungroup_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to ungroup Google Slides objects")?;
@@ -1700,13 +1526,10 @@ pub(super) struct ObjectStyleRequest {
 }
 
 pub(super) async fn run_object_style_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ObjectStyleRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_object_style_batch_update(request)?;
@@ -1717,12 +1540,9 @@ pub(super) async fn run_object_style_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to style Google Slides object")?;
@@ -1813,13 +1633,10 @@ pub(super) struct ObjectLineStyleRequest {
 }
 
 pub(super) async fn run_object_line_style_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ObjectLineStyleRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_object_line_style_batch_update(request)?;
@@ -1830,12 +1647,9 @@ pub(super) async fn run_object_line_style_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to style Google Slides line")?;
@@ -1910,13 +1724,10 @@ pub(super) struct ObjectTextStyleRequest {
 }
 
 pub(super) async fn run_object_text_style_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ObjectTextStyleRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_object_text_style_batch_update(request)?;
@@ -1927,12 +1738,9 @@ pub(super) async fn run_object_text_style_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to style Google Slides object text")?;
@@ -2044,13 +1852,10 @@ pub(super) struct ObjectInsertTextRequest {
 }
 
 pub(super) async fn run_object_insert_text_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ObjectInsertTextRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_object_insert_text_batch_update(request)?;
@@ -2061,12 +1866,9 @@ pub(super) async fn run_object_insert_text_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to insert text into Google Slides object")?;
@@ -2108,13 +1910,10 @@ pub(super) struct ObjectDeleteTextRequest {
 }
 
 pub(super) async fn run_object_delete_text_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ObjectDeleteTextRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_object_delete_text_batch_update(request)?;
@@ -2125,12 +1924,9 @@ pub(super) async fn run_object_delete_text_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to delete text from Google Slides object")?;
@@ -2180,13 +1976,10 @@ pub(super) struct ObjectAltTextRequest {
 }
 
 pub(super) async fn run_object_alt_text_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ObjectAltTextRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_object_alt_text_batch_update(request)?;
@@ -2197,12 +1990,9 @@ pub(super) async fn run_object_alt_text_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to set Google Slides object alt text")?;
@@ -2253,13 +2043,10 @@ pub(super) struct ObjectReplaceImageRequest {
 }
 
 pub(super) async fn run_object_replace_image_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ObjectReplaceImageRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_object_replace_image_batch_update(request);
@@ -2270,12 +2057,9 @@ pub(super) async fn run_object_replace_image_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to replace Google Slides image")?;
@@ -2327,13 +2111,10 @@ pub(super) struct ObjectDeleteRequest {
 }
 
 pub(super) async fn run_object_delete_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ObjectDeleteRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_object_delete_batch_update(request);
@@ -2344,12 +2125,9 @@ pub(super) async fn run_object_delete_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to delete Google Slides object")?;
@@ -2390,13 +2168,10 @@ pub(super) struct TextBoxRequest {
 }
 
 pub(super) async fn run_text_box_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: TextBoxRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_text_box_batch_update(request);
@@ -2407,12 +2182,9 @@ pub(super) async fn run_text_box_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to add Google Slides text box")?;
@@ -2484,13 +2256,10 @@ pub(super) struct ImageRequest {
 }
 
 pub(super) async fn run_image_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ImageRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_image_batch_update(request);
@@ -2501,12 +2270,9 @@ pub(super) async fn run_image_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to add Google Slides image")?;
@@ -2565,13 +2331,10 @@ pub(super) struct VideoRequest {
 }
 
 pub(super) async fn run_video_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: VideoRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_video_batch_update(request)?;
@@ -2582,12 +2345,9 @@ pub(super) async fn run_video_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to add Google Slides video")?;
@@ -2652,13 +2412,10 @@ pub(super) struct TableRequest {
 }
 
 pub(super) async fn run_table_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: TableRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_table_batch_update(request)?;
@@ -2669,12 +2426,9 @@ pub(super) async fn run_table_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to add Google Slides table")?;
@@ -2739,13 +2493,10 @@ pub(super) struct TableFillRequest {
 }
 
 pub(super) async fn run_table_fill_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: TableFillRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_table_fill_batch_update(request)?;
@@ -2756,12 +2507,9 @@ pub(super) async fn run_table_fill_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to fill Google Slides table")?;
@@ -2823,13 +2571,10 @@ pub(super) struct TableInsertRowsRequest {
 }
 
 pub(super) async fn run_table_insert_rows_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: TableInsertRowsRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_table_insert_rows_batch_update(request)?;
@@ -2840,12 +2585,9 @@ pub(super) async fn run_table_insert_rows_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to insert Google Slides table rows")?;
@@ -2890,13 +2632,10 @@ pub(super) struct TableDeleteRowRequest {
 }
 
 pub(super) async fn run_table_delete_row_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: TableDeleteRowRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_table_delete_row_batch_update(request);
@@ -2907,12 +2646,9 @@ pub(super) async fn run_table_delete_row_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to delete Google Slides table row")?;
@@ -2953,13 +2689,10 @@ pub(super) struct TableInsertColumnsRequest {
 }
 
 pub(super) async fn run_table_insert_columns_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: TableInsertColumnsRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_table_insert_columns_batch_update(request)?;
@@ -2970,12 +2703,9 @@ pub(super) async fn run_table_insert_columns_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to insert Google Slides table columns")?;
@@ -3020,13 +2750,10 @@ pub(super) struct TableDeleteColumnRequest {
 }
 
 pub(super) async fn run_table_delete_column_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: TableDeleteColumnRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_table_delete_column_batch_update(request);
@@ -3037,12 +2764,9 @@ pub(super) async fn run_table_delete_column_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to delete Google Slides table column")?;
@@ -3083,13 +2807,10 @@ pub(super) struct TableMergeCellsRequest {
 }
 
 pub(super) async fn run_table_merge_cells_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: TableMergeCellsRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_table_merge_cells_batch_update(request)?;
@@ -3100,12 +2821,9 @@ pub(super) async fn run_table_merge_cells_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to merge Google Slides table cells")?;
@@ -3154,13 +2872,10 @@ pub(super) struct TableUnmergeCellsRequest {
 }
 
 pub(super) async fn run_table_unmerge_cells_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: TableUnmergeCellsRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_table_unmerge_cells_batch_update(request)?;
@@ -3171,12 +2886,9 @@ pub(super) async fn run_table_unmerge_cells_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to unmerge Google Slides table cells")?;
@@ -3227,13 +2939,10 @@ pub(super) struct ShapeRequest {
 }
 
 pub(super) async fn run_shape_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ShapeRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_shape_batch_update(request);
@@ -3244,12 +2953,9 @@ pub(super) async fn run_shape_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to add Google Slides shape")?;
@@ -3308,13 +3014,10 @@ pub(super) struct LineRequest {
 }
 
 pub(super) async fn run_line_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: LineRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_line_batch_update(request);
@@ -3325,12 +3028,9 @@ pub(super) async fn run_line_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to add Google Slides line")?;
@@ -3386,13 +3086,10 @@ pub(super) struct ReplaceTextRequest {
 }
 
 pub(super) async fn run_replace_text_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     request: ReplaceTextRequest,
     out: &mut impl Write,
     presentations_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let presentation_id = request.presentation_id.clone();
     let request_body = build_replace_text_batch_update(request)?;
@@ -3403,12 +3100,9 @@ pub(super) async fn run_replace_text_unified_to<S: AccountStore>(
 
     let target_resource_key = resource_key("slides", &presentation_id);
     let response = run_with_slides_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         SlidesAccessAttempt::BatchUpdate(&options),
-        state_path,
     )
     .await
     .context("failed to replace Google Slides text")?;
@@ -3452,21 +3146,18 @@ enum SlidesAccessAttempt<'a> {
 }
 
 async fn run_with_slides_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     attempt: SlidesAccessAttempt<'_>,
-    state_path: Option<&Path>,
 ) -> Result<serde_json::Value, SlidesError> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, serde_json::Value, SlidesError> {
             Box::pin(run_slides_access_as_account(
-                config, store, &attempt, account,
+                ctx.config, ctx.store, &attempt, account,
             ))
         },
         is_target_access_failure,

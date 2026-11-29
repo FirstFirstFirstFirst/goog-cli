@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod calendar;
+mod context;
 pub mod docs;
 pub mod drive;
 mod drive_folder_upload;
@@ -10,6 +11,8 @@ mod mail_query_change;
 mod mail_send;
 pub mod sheets;
 pub mod slides;
+
+pub(crate) use context::CommandContext;
 
 #[cfg(test)]
 mod auth_tests;

@@ -1,3 +1,4 @@
+use crate::commands::CommandContext;
 use std::io::Write;
 use std::path::Path;
 
@@ -63,12 +64,14 @@ pub(crate) async fn run_suggestion_action_unified_to<S: AccountStore>(
         target.documents_url,
     );
     let response = run_with_docs_unified_access(
-        target.config,
-        target.store,
-        target.account_override,
+        &CommandContext::new(
+            target.config,
+            target.store,
+            target.account_override,
+            target.state_path,
+        ),
         &resource_key("docs", &target.document_id),
         DocsAccessAttempt::BatchUpdate(&options),
-        target.state_path,
     )
     .await
     .with_context(|| format!("failed to apply Google Docs {}", action.command_name()))?;
@@ -90,12 +93,14 @@ async fn get_suggestion_threads<S: AccountStore>(
     )
     .with_suggestion_threads();
     run_with_docs_unified_access(
-        target.config,
-        target.store,
-        target.account_override,
+        &CommandContext::new(
+            target.config,
+            target.store,
+            target.account_override,
+            target.state_path,
+        ),
         &resource_key("docs", &target.document_id),
         DocsAccessAttempt::Get(&options),
-        target.state_path,
     )
     .await
     .context("failed to read Google Docs suggestions")

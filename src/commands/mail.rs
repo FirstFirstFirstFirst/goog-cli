@@ -1,3 +1,4 @@
+use super::CommandContext;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -35,6 +36,7 @@ pub fn run<S: AccountStore>(
     account_override: Option<&str>,
     quiet: bool,
 ) -> Result<()> {
+    let ctx = &CommandContext::new(config, store, account_override, None);
     match cmd {
         MailCommand::List { query, limit, json } => {
             let runtime =
@@ -53,13 +55,10 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_read_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 message_id,
                 json,
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -71,14 +70,11 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_attachment_download_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 message_id,
                 attachment_id,
                 output.map(PathBuf::from),
                 quiet,
-                None,
                 None,
             ))
         }
@@ -465,28 +461,22 @@ pub(super) async fn run_read_to<S: AccountStore>(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn run_read_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     message_id: String,
     json: bool,
     out: &mut impl Write,
     messages_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let reference = parse_message_reference(&message_id);
     let message_resource_key = mail_message_resource_key(&message_reference_key(&reference));
 
     let result = run_with_mail_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &message_resource_key,
         MailAccessAttempt::Read {
             reference,
             messages_url,
         },
-        state_path,
     )
     .await
     .context("failed to read Gmail message")?;
@@ -523,22 +513,17 @@ pub(super) async fn run_attachment_download_to<S: AccountStore>(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn run_attachment_download_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     message_id: String,
     attachment_id: Option<String>,
     output: Option<PathBuf>,
     quiet: bool,
     messages_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let reference = parse_message_reference(&message_id);
     let message_resource_key = mail_message_resource_key(&message_reference_key(&reference));
     let result = run_with_mail_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &message_resource_key,
         MailAccessAttempt::DownloadAttachment {
             reference,
@@ -546,7 +531,6 @@ pub(super) async fn run_attachment_download_unified_to<S: AccountStore>(
             output,
             messages_url,
         },
-        state_path,
     )
     .await
     .context("failed to download Gmail attachment")?;
@@ -607,20 +591,19 @@ enum MailAccessResult {
 }
 
 async fn run_with_mail_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     attempt: MailAccessAttempt<'_>,
-    state_path: Option<&Path>,
 ) -> Result<MailAccessResult, MailError> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, MailAccessResult, MailError> {
-            Box::pin(run_mail_access_as_account(config, store, &attempt, account))
+            Box::pin(run_mail_access_as_account(
+                ctx.config, ctx.store, &attempt, account,
+            ))
         },
         is_target_access_failure,
     )

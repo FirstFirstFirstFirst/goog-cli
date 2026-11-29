@@ -1,3 +1,4 @@
+use crate::commands::CommandContext;
 use chrono::{Duration, Utc};
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Match, Mock, MockServer, Request, ResponseTemplate};
@@ -272,9 +273,13 @@ async fn run_comment_create_outputs_the_created_comment_json() {
     .with_files_url(format!("{}/drive/v3/files", server.uri()));
     let mut out = Vec::new();
 
-    run_comment_create_unified_to(&test_config(), &store, None, options, &mut out, None)
-        .await
-        .unwrap();
+    run_comment_create_unified_to(
+        &CommandContext::new(&test_config(), &store, None, None),
+        options,
+        &mut out,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         String::from_utf8(out).unwrap(),
@@ -310,9 +315,13 @@ async fn run_comment_edit_outputs_the_updated_comment_json() {
     .with_files_url(format!("{}/drive/v3/files", server.uri()));
     let mut out = Vec::new();
 
-    run_comment_edit_unified_to(&test_config(), &store, None, options, &mut out, None)
-        .await
-        .unwrap();
+    run_comment_edit_unified_to(
+        &CommandContext::new(&test_config(), &store, None, None),
+        options,
+        &mut out,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         String::from_utf8(out).unwrap(),
@@ -338,9 +347,13 @@ async fn run_comment_delete_outputs_machine_readable_confirmation() {
         .with_files_url(format!("{}/drive/v3/files", server.uri()));
     let mut out = Vec::new();
 
-    run_comment_delete_unified_to(&test_config(), &store, None, options, &mut out, None)
-        .await
-        .unwrap();
+    run_comment_delete_unified_to(
+        &CommandContext::new(&test_config(), &store, None, None),
+        options,
+        &mut out,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         String::from_utf8(out).unwrap(),
@@ -376,9 +389,13 @@ async fn run_comment_resolve_outputs_the_resolution_reply_json() {
         .with_files_url(format!("{}/drive/v3/files", server.uri()));
     let mut out = Vec::new();
 
-    run_comment_resolve_unified_to(&test_config(), &store, None, options, &mut out, None)
-        .await
-        .unwrap();
+    run_comment_resolve_unified_to(
+        &CommandContext::new(&test_config(), &store, None, None),
+        options,
+        &mut out,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         String::from_utf8(out).unwrap(),
@@ -410,9 +427,13 @@ async fn run_comments_outputs_one_json_document_with_nested_replies() {
         .with_files_url(format!("{}/drive/v3/files", server.uri()));
     let mut out = Vec::new();
 
-    run_comments_unified_to(&test_config(), &store, None, options, &mut out, None)
-        .await
-        .unwrap();
+    run_comments_unified_to(
+        &CommandContext::new(&test_config(), &store, None, None),
+        options,
+        &mut out,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         String::from_utf8(out).unwrap(),
@@ -444,9 +465,13 @@ async fn run_comments_preserves_empty_reply_and_mention_arrays() {
         .with_files_url(format!("{}/drive/v3/files", server.uri()));
     let mut out = Vec::new();
 
-    run_comments_unified_to(&test_config(), &store, None, options, &mut out, None)
-        .await
-        .unwrap();
+    run_comments_unified_to(
+        &CommandContext::new(&test_config(), &store, None, None),
+        options,
+        &mut out,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         String::from_utf8(out).unwrap(),
@@ -482,9 +507,13 @@ async fn run_comments_falls_back_and_maps_the_file_account() {
         .with_files_url(format!("{}/drive/v3/files", server.uri()));
     let mut out = Vec::new();
 
-    run_comments_unified_to(&config, &store, None, options, &mut out, Some(&state_path))
-        .await
-        .unwrap();
+    run_comments_unified_to(
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
+        options,
+        &mut out,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         load_runtime_state_from_path(&state_path)
@@ -518,9 +547,13 @@ async fn run_comment_reply_outputs_the_created_reply_json() {
             .with_files_url(format!("{}/drive/v3/files", server.uri()));
     let mut out = Vec::new();
 
-    run_comment_reply_unified_to(&test_config(), &store, None, options, &mut out, None)
-        .await
-        .unwrap();
+    run_comment_reply_unified_to(
+        &CommandContext::new(&test_config(), &store, None, None),
+        options,
+        &mut out,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         String::from_utf8(out).unwrap(),
@@ -1441,9 +1474,13 @@ async fn run_mkdir_uses_parent_folder_account_and_prints_folder_location() {
     )
     .with_files_url(format!("{}/drive/v3/files", server.uri()));
 
-    run_create_file_unified_to(&config, &store, None, options, &mut out, Some(&state_path))
-        .await
-        .unwrap();
+    run_create_file_unified_to(
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
+        options,
+        &mut out,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         String::from_utf8(out).unwrap(),
@@ -1482,9 +1519,13 @@ async fn run_create_file_prints_the_native_edit_url_for_a_document() {
     let options = CreateFileOptions::new(CreatedFileKind::Document, "Plan", "parent-folder-123")
         .with_files_url(format!("{}/drive/v3/files", server.uri()));
 
-    run_create_file_unified_to(&config, &store, None, options, &mut out, Some(&state_path))
-        .await
-        .unwrap();
+    run_create_file_unified_to(
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
+        options,
+        &mut out,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         String::from_utf8(out).unwrap(),
@@ -1526,9 +1567,13 @@ async fn run_convert_uses_source_file_account_and_prints_document_id_and_url() {
         OfficeConversionOptions::new("office-document-123", OfficeConversionTarget::Document)
             .with_files_url(format!("{}/drive/v3/files", server.uri()));
 
-    run_convert_unified_to(&config, &store, None, options, &mut out, Some(&state_path))
-        .await
-        .unwrap();
+    run_convert_unified_to(
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
+        options,
+        &mut out,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         String::from_utf8(out).unwrap(),
@@ -1573,13 +1618,10 @@ async fn run_trash_uses_source_file_account_and_confirms_its_id() {
     let mut out = Vec::new();
 
     run_trash_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "office-document-123".into(),
         &mut out,
         Some(&files_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1643,14 +1685,11 @@ async fn run_download_unified_falls_back_on_target_access_failure_and_maps_succe
     let files_url = format!("{}/drive/v3/files", server.uri());
 
     run_download_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "file-123".into(),
         Some(output.clone()),
         true,
         Some(&files_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1701,14 +1740,11 @@ async fn run_download_unified_exports_a_native_google_document_as_word() {
     let files_url = format!("{}/drive/v3/files", server.uri());
 
     run_download_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, None),
         "document-123".into(),
         Some(output.clone()),
         true,
         Some(&files_url),
-        None,
     )
     .await
     .unwrap();
@@ -1753,14 +1789,11 @@ async fn run_download_unified_exports_a_native_google_spreadsheet_as_excel() {
     let files_url = format!("{}/drive/v3/files", server.uri());
 
     run_download_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, None),
         "spreadsheet-123".into(),
         Some(output.clone()),
         true,
         Some(&files_url),
-        None,
     )
     .await
     .unwrap();
@@ -1790,9 +1823,7 @@ async fn run_ls_files_without_target_stays_on_active_account_and_defaults_to_roo
     let files_url = format!("{}/drive/v3/files", server.uri());
 
     run_ls_command_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, None),
         DriveListKind::Files,
         None,
         false,
@@ -1839,9 +1870,7 @@ async fn run_ls_show_all_includes_soft_deleted_items() {
     let files_url = format!("{}/drive/v3/files", server.uri());
 
     run_ls_command_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, None),
         DriveListKind::Files,
         None,
         false,
@@ -1887,9 +1916,7 @@ async fn run_docs_list_excludes_trashed_documents() {
     let mut err = Vec::new();
 
     run_docs_list_command_to(
-        &multi_account_config(),
-        &multi_account_store(),
-        None,
+        &CommandContext::new(&multi_account_config(), &multi_account_store(), None, None),
         None,
         false,
         None,
@@ -1918,9 +1945,7 @@ async fn run_sheets_list_excludes_trashed_spreadsheets() {
     let mut err = Vec::new();
 
     run_sheets_list_command_to(
-        &multi_account_config(),
-        &multi_account_store(),
-        None,
+        &CommandContext::new(&multi_account_config(), &multi_account_store(), None, None),
         None,
         false,
         None,
@@ -1949,9 +1974,12 @@ async fn run_slides_list_in_folder_excludes_trashed_presentations() {
     let mut err = Vec::new();
 
     run_slides_list_command_to(
-        &multi_account_config(),
-        &multi_account_store(),
-        Some("alice@example.com"),
+        &CommandContext::new(
+            &multi_account_config(),
+            &multi_account_store(),
+            Some("alice@example.com"),
+            None,
+        ),
         None,
         false,
         Some("folder-123".into()),
@@ -1994,9 +2022,7 @@ async fn run_list_unified_tries_mapped_folder_before_active_account() {
     let files_url = format!("{}/drive/v3/files", server.uri());
 
     run_list_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         DriveListKind::Files,
         None,
         false,
@@ -2010,7 +2036,6 @@ async fn run_list_unified_tries_mapped_folder_before_active_account() {
         &mut out,
         &mut err,
         Some(&files_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2047,9 +2072,7 @@ async fn run_ls_unified_browses_target_folder_with_mapped_account() {
     let files_url = format!("{}/drive/v3/files", server.uri());
 
     run_list_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         DriveListKind::Browse,
         None,
         false,
@@ -2063,7 +2086,6 @@ async fn run_ls_unified_browses_target_folder_with_mapped_account() {
         &mut out,
         &mut err,
         Some(&files_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2109,9 +2131,12 @@ async fn run_folder_list_unified_does_not_fallback_for_explicit_account_but_maps
     let mut denied_out = Vec::new();
     let mut denied_err = Vec::new();
     let denied = run_list_unified_to(
-        &config,
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(
+            &config,
+            &store,
+            Some("alice@example.com"),
+            Some(&state_path),
+        ),
         DriveListKind::Folders,
         None,
         false,
@@ -2125,7 +2150,6 @@ async fn run_folder_list_unified_does_not_fallback_for_explicit_account_but_maps
         &mut denied_out,
         &mut denied_err,
         Some(&files_url),
-        Some(&state_path),
     )
     .await;
 
@@ -2137,9 +2161,7 @@ async fn run_folder_list_unified_does_not_fallback_for_explicit_account_but_maps
     let mut mapped_out = Vec::new();
     let mut mapped_err = Vec::new();
     run_list_unified_to(
-        &config,
-        &store,
-        Some("bob@example.com"),
+        &CommandContext::new(&config, &store, Some("bob@example.com"), Some(&state_path)),
         DriveListKind::Folders,
         None,
         false,
@@ -2153,7 +2175,6 @@ async fn run_folder_list_unified_does_not_fallback_for_explicit_account_but_maps
         &mut mapped_out,
         &mut mapped_err,
         Some(&files_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2201,15 +2222,12 @@ async fn run_upload_unified_uses_target_folder_for_account_mapping() {
     let upload_url = format!("{}/upload/drive/v3/files", server.uri());
 
     run_upload_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         path,
         Some("folder-123".into()),
         true,
         &mut out,
         Some(&upload_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2271,14 +2289,11 @@ async fn run_update_uses_the_file_account_and_prints_the_new_version() {
     let mut out = Vec::new();
 
     run_update_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         options,
         false,
         true,
         &mut out,
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2330,14 +2345,11 @@ async fn run_revisions_prints_a_table_of_stored_versions() {
     let mut out = Vec::new();
 
     run_revisions_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         "office-deck-123".into(),
         false,
         &mut out,
         Some(&files_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2407,10 +2419,9 @@ async fn run_list_unified_all_streams_progress_live_instead_of_buffering_until_d
     let err_probe = err.clone();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
+    let ctx = CommandContext::new(&config, &store, None, Some(&state_path));
     let run_future = run_list_unified_to(
-        &config,
-        &store,
-        None,
+        &ctx,
         DriveListKind::Browse,
         Some(2),
         true,
@@ -2424,7 +2435,6 @@ async fn run_list_unified_all_streams_progress_live_instead_of_buffering_until_d
         &mut out,
         &mut err,
         Some(&files_url),
-        Some(&state_path),
     );
     tokio::pin!(run_future);
 
@@ -2498,9 +2508,7 @@ async fn run_list_unified_all_keeps_progress_monotonic_after_mid_pagination_fall
     let files_url = format!("{}/drive/v3/files", server.uri());
 
     run_list_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         DriveListKind::Browse,
         Some(2),
         true,
@@ -2514,7 +2522,6 @@ async fn run_list_unified_all_keeps_progress_monotonic_after_mid_pagination_fall
         &mut out,
         &mut err,
         Some(&files_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2556,9 +2563,7 @@ async fn run_ls_name_search_without_folder_searches_every_drive() {
     let mut err = Vec::new();
 
     run_ls_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, None),
         DriveListKind::Folders,
         None,
         false,
@@ -2606,9 +2611,7 @@ async fn run_ls_name_search_with_folder_stays_in_that_folder() {
     let mut err = Vec::new();
 
     run_list_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         DriveListKind::Browse,
         None,
         false,
@@ -2622,7 +2625,6 @@ async fn run_ls_name_search_with_folder_stays_in_that_folder() {
         &mut out,
         &mut err,
         Some(&files_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2679,15 +2681,12 @@ async fn run_folder_upload(
     let files_url = format!("{}/drive/v3/files", server.uri());
     let upload_url = format!("{}/upload/drive/v3/files", server.uri());
     let result = run_folder_upload_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(state_path)),
         request,
         &mut out,
         &mut err,
         Some(&files_url),
         Some(&upload_url),
-        Some(state_path),
     )
     .await;
     (

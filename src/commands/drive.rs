@@ -1,6 +1,7 @@
+use super::CommandContext;
 use std::cell::{Cell, RefCell};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use anyhow::{Context, Result};
@@ -91,6 +92,7 @@ pub fn run<S: AccountStore>(
     output_json_by_default: bool,
     quiet: bool,
 ) -> Result<()> {
+    let ctx = &CommandContext::new(config, store, account_override, None);
     match cmd {
         DriveCommand::Ls {
             limit,
@@ -105,9 +107,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_ls_command_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 type_.into(),
                 limit,
                 all,
@@ -127,13 +127,10 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(super::drive_location::run_info_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 file_id,
                 should_emit_json(json, output_json_by_default),
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -152,13 +149,10 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_download_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 file_id,
                 output.map(PathBuf::from),
                 quiet,
-                None,
                 None,
             ))
         }
@@ -182,13 +176,10 @@ pub fn run<S: AccountStore>(
                     quiet,
                 };
                 return runtime.block_on(run_folder_upload_to(
-                    config,
-                    store,
-                    account_override,
+                    ctx,
                     request,
                     &mut std::io::stdout(),
                     &mut std::io::stderr(),
-                    None,
                     None,
                     None,
                 ));
@@ -199,14 +190,11 @@ pub fn run<S: AccountStore>(
             );
             if folder.is_some() {
                 runtime.block_on(run_upload_unified_to(
-                    config,
-                    store,
-                    account_override,
+                    ctx,
                     path,
                     folder,
                     quiet,
                     &mut std::io::stdout(),
-                    None,
                     None,
                 ))
             } else {
@@ -246,27 +234,21 @@ pub fn run<S: AccountStore>(
                 options = options.with_expected_md5_checksum(md5_checksum);
             }
             runtime.block_on(run_update_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 options,
                 should_emit_json(json, output_json_by_default),
                 quiet,
                 &mut std::io::stdout(),
-                None,
             ))
         }
         DriveCommand::Revisions { file_id, json } => {
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_revisions_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 file_id,
                 should_emit_json(json, output_json_by_default),
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -274,13 +256,10 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_move_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 file_id,
                 to,
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -295,26 +274,16 @@ pub fn run<S: AccountStore>(
             if let Some(folder) = folder {
                 options = options.with_folder(folder);
             }
-            runtime.block_on(run_convert_unified_to(
-                config,
-                store,
-                account_override,
-                options,
-                &mut std::io::stdout(),
-                None,
-            ))
+            runtime.block_on(run_convert_unified_to(ctx, options, &mut std::io::stdout()))
         }
         DriveCommand::Mkdir { name, folder } => {
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             let options = CreateFileOptions::new(CreatedFileKind::Folder, name, folder);
             runtime.block_on(run_create_file_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 options,
                 &mut std::io::stdout(),
-                None,
             ))
         }
         DriveCommand::CommentCreate {
@@ -328,12 +297,9 @@ pub fn run<S: AccountStore>(
             anyhow::ensure!(!content.is_empty(), "comment content cannot be empty");
             let options = CreateCommentOptions::new(file_id, content);
             runtime.block_on(run_comment_create_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 options,
                 &mut std::io::stdout(),
-                None,
             ))
         }
         DriveCommand::CommentEdit {
@@ -348,12 +314,9 @@ pub fn run<S: AccountStore>(
             anyhow::ensure!(!content.is_empty(), "comment content cannot be empty");
             let options = UpdateCommentOptions::new(file_id, comment_id, content);
             runtime.block_on(run_comment_edit_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 options,
                 &mut std::io::stdout(),
-                None,
             ))
         }
         DriveCommand::CommentDelete {
@@ -364,12 +327,9 @@ pub fn run<S: AccountStore>(
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             let options = DeleteCommentOptions::new(file_id, comment_id);
             runtime.block_on(run_comment_delete_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 options,
                 &mut std::io::stdout(),
-                None,
             ))
         }
         DriveCommand::CommentResolve {
@@ -386,12 +346,9 @@ pub fn run<S: AccountStore>(
                 options = options.with_content(content);
             }
             runtime.block_on(run_comment_resolve_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 options,
                 &mut std::io::stdout(),
-                None,
             ))
         }
         DriveCommand::Comments { file_id, open } => {
@@ -402,12 +359,9 @@ pub fn run<S: AccountStore>(
                 options = options.with_open_only();
             }
             runtime.block_on(run_comments_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 options,
                 &mut std::io::stdout(),
-                None,
             ))
         }
         DriveCommand::CommentReply {
@@ -422,24 +376,18 @@ pub fn run<S: AccountStore>(
             anyhow::ensure!(!content.is_empty(), "reply content cannot be empty");
             let options = CreateCommentReplyOptions::new(file_id, comment_id, content);
             runtime.block_on(run_comment_reply_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 options,
                 &mut std::io::stdout(),
-                None,
             ))
         }
         DriveCommand::Trash { file_id } => {
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_trash_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 file_id,
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -466,9 +414,7 @@ impl From<DriveListType> for DriveListKind {
 }
 
 pub(super) async fn run_docs_list_command_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     limit: Option<u32>,
     all: bool,
     folder: Option<String>,
@@ -479,9 +425,7 @@ pub(super) async fn run_docs_list_command_to<S: AccountStore>(
     files_url: Option<&str>,
 ) -> Result<()> {
     run_resource_list_command_to(
-        config,
-        store,
-        account_override,
+        ctx,
         DriveListKind::Docs,
         limit,
         all,
@@ -496,9 +440,7 @@ pub(super) async fn run_docs_list_command_to<S: AccountStore>(
 }
 
 pub(super) async fn run_sheets_list_command_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     limit: Option<u32>,
     all: bool,
     folder: Option<String>,
@@ -509,9 +451,7 @@ pub(super) async fn run_sheets_list_command_to<S: AccountStore>(
     files_url: Option<&str>,
 ) -> Result<()> {
     run_resource_list_command_to(
-        config,
-        store,
-        account_override,
+        ctx,
         DriveListKind::Sheets,
         limit,
         all,
@@ -526,9 +466,7 @@ pub(super) async fn run_sheets_list_command_to<S: AccountStore>(
 }
 
 pub(super) async fn run_slides_list_command_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     limit: Option<u32>,
     all: bool,
     folder: Option<String>,
@@ -539,9 +477,7 @@ pub(super) async fn run_slides_list_command_to<S: AccountStore>(
     files_url: Option<&str>,
 ) -> Result<()> {
     run_resource_list_command_to(
-        config,
-        store,
-        account_override,
+        ctx,
         DriveListKind::Slides,
         limit,
         all,
@@ -557,9 +493,7 @@ pub(super) async fn run_slides_list_command_to<S: AccountStore>(
 
 #[allow(clippy::too_many_arguments)]
 async fn run_resource_list_command_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     kind: DriveListKind,
     limit: Option<u32>,
     all: bool,
@@ -575,27 +509,13 @@ async fn run_resource_list_command_to<S: AccountStore>(
         ..ListQuery::default()
     };
     run_list_unified_to(
-        config,
-        store,
-        account_override,
-        kind,
-        limit,
-        all,
-        query,
-        json,
-        quiet,
-        out,
-        err,
-        files_url,
-        None,
+        ctx, kind, limit, all, query, json, quiet, out, err, files_url,
     )
     .await
 }
 
 pub(super) async fn run_ls_command_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     kind: DriveListKind,
     limit: Option<u32>,
     all: bool,
@@ -608,26 +528,14 @@ pub(super) async fn run_ls_command_to<S: AccountStore>(
 ) -> Result<()> {
     if query.parent.is_none() && query.name.is_none() {
         query.parent = Some("root".into());
-        let client = AuthClient::from_config(config.clone(), store, account_override)?;
+        let client = AuthClient::from_config(ctx.config.clone(), ctx.store, ctx.account_override)?;
         return run_list_items_to(
             &client, kind, limit, all, &query, json, quiet, out, err, files_url,
         )
         .await;
     }
     run_list_unified_to(
-        config,
-        store,
-        account_override,
-        kind,
-        limit,
-        all,
-        query,
-        json,
-        quiet,
-        out,
-        err,
-        files_url,
-        None,
+        ctx, kind, limit, all, query, json, quiet, out, err, files_url,
     )
     .await
 }
@@ -664,24 +572,14 @@ pub(super) async fn run_upload_to<S: AccountStore>(
 }
 
 pub(super) async fn run_comments_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     options: ListCommentsOptions,
     out: &mut impl Write,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let target_resource_key = resource_key("drive", &options.file_id);
-    let comments = list_comments_with_drive_unified_access(
-        config,
-        store,
-        account_override,
-        &target_resource_key,
-        &options,
-        state_path,
-    )
-    .await
-    .context("failed to list Google Drive comments")?;
+    let comments = list_comments_with_drive_unified_access(ctx, &target_resource_key, &options)
+        .await
+        .context("failed to list Google Drive comments")?;
 
     serde_json::to_writer(&mut *out, &serde_json::json!({"comments": comments}))
         .context("failed to serialize Google Drive comments")?;
@@ -690,24 +588,14 @@ pub(super) async fn run_comments_unified_to<S: AccountStore>(
 }
 
 pub(super) async fn run_comment_create_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     options: CreateCommentOptions,
     out: &mut impl Write,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let target_resource_key = resource_key("drive", &options.file_id);
-    let comment = create_comment_with_drive_unified_access(
-        config,
-        store,
-        account_override,
-        &target_resource_key,
-        &options,
-        state_path,
-    )
-    .await
-    .context("failed to create Google Drive comment")?;
+    let comment = create_comment_with_drive_unified_access(ctx, &target_resource_key, &options)
+        .await
+        .context("failed to create Google Drive comment")?;
 
     serde_json::to_writer(&mut *out, &comment)
         .context("failed to serialize Google Drive comment")?;
@@ -716,24 +604,14 @@ pub(super) async fn run_comment_create_unified_to<S: AccountStore>(
 }
 
 pub(super) async fn run_comment_edit_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     options: UpdateCommentOptions,
     out: &mut impl Write,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let target_resource_key = resource_key("drive", &options.file_id);
-    let comment = update_comment_with_drive_unified_access(
-        config,
-        store,
-        account_override,
-        &target_resource_key,
-        &options,
-        state_path,
-    )
-    .await
-    .context("failed to edit Google Drive comment")?;
+    let comment = update_comment_with_drive_unified_access(ctx, &target_resource_key, &options)
+        .await
+        .context("failed to edit Google Drive comment")?;
 
     serde_json::to_writer(&mut *out, &comment)
         .context("failed to serialize Google Drive comment")?;
@@ -742,24 +620,14 @@ pub(super) async fn run_comment_edit_unified_to<S: AccountStore>(
 }
 
 pub(super) async fn run_comment_delete_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     options: DeleteCommentOptions,
     out: &mut impl Write,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let target_resource_key = resource_key("drive", &options.file_id);
-    delete_comment_with_drive_unified_access(
-        config,
-        store,
-        account_override,
-        &target_resource_key,
-        &options,
-        state_path,
-    )
-    .await
-    .context("failed to delete Google Drive comment")?;
+    delete_comment_with_drive_unified_access(ctx, &target_resource_key, &options)
+        .await
+        .context("failed to delete Google Drive comment")?;
 
     serde_json::to_writer(
         &mut *out,
@@ -771,24 +639,14 @@ pub(super) async fn run_comment_delete_unified_to<S: AccountStore>(
 }
 
 pub(super) async fn run_comment_resolve_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     options: ResolveCommentOptions,
     out: &mut impl Write,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let target_resource_key = resource_key("drive", &options.file_id);
-    let reply = resolve_comment_with_drive_unified_access(
-        config,
-        store,
-        account_override,
-        &target_resource_key,
-        &options,
-        state_path,
-    )
-    .await
-    .context("failed to resolve Google Drive comment")?;
+    let reply = resolve_comment_with_drive_unified_access(ctx, &target_resource_key, &options)
+        .await
+        .context("failed to resolve Google Drive comment")?;
 
     serde_json::to_writer(&mut *out, &reply)
         .context("failed to serialize Google Drive resolution reply")?;
@@ -797,24 +655,14 @@ pub(super) async fn run_comment_resolve_unified_to<S: AccountStore>(
 }
 
 pub(super) async fn run_comment_reply_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     options: CreateCommentReplyOptions,
     out: &mut impl Write,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let target_resource_key = resource_key("drive", &options.file_id);
-    let reply = create_comment_reply_with_drive_unified_access(
-        config,
-        store,
-        account_override,
-        &target_resource_key,
-        &options,
-        state_path,
-    )
-    .await
-    .context("failed to reply to Google Drive comment")?;
+    let reply = create_comment_reply_with_drive_unified_access(ctx, &target_resource_key, &options)
+        .await
+        .context("failed to reply to Google Drive comment")?;
 
     serde_json::to_writer(&mut *out, &reply)
         .context("failed to serialize Google Drive comment reply")?;
@@ -826,48 +674,29 @@ pub(super) async fn run_comment_reply_unified_to<S: AccountStore>(
 /// folder, using the account that can reach that folder, and prints its ID and
 /// link.
 pub(super) async fn run_create_file_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     options: CreateFileOptions,
     out: &mut impl Write,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let target_resource_key = resource_key("drive", &options.parent_folder);
-    let file = create_file_with_drive_unified_access(
-        config,
-        store,
-        account_override,
-        &target_resource_key,
-        &options,
-        state_path,
-    )
-    .await
-    .with_context(|| format!("failed to create {}", options.kind.label()))?;
+    let file = create_file_with_drive_unified_access(ctx, &target_resource_key, &options)
+        .await
+        .with_context(|| format!("failed to create {}", options.kind.label()))?;
 
     writeln!(out, "{}\t{}", file.id, options.kind.link(&file)).context("failed to write output")?;
     Ok(())
 }
 
 pub(super) async fn run_convert_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     options: OfficeConversionOptions,
     out: &mut impl Write,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let target_resource_key = resource_key("drive", &options.file_id);
-    let converted = convert_office_file_with_drive_unified_access(
-        config,
-        store,
-        account_override,
-        &target_resource_key,
-        &options,
-        state_path,
-    )
-    .await
-    .context("failed to convert Google Drive file")?;
+    let converted =
+        convert_office_file_with_drive_unified_access(ctx, &target_resource_key, &options)
+            .await
+            .context("failed to convert Google Drive file")?;
 
     writeln!(out, "{}\t{}", converted.id, converted.web_view_link)
         .context("failed to write output")?;
@@ -891,27 +720,17 @@ pub(super) async fn run_move_to<S: AccountStore>(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn run_move_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     file_id: String,
     destination_folder_id: String,
     out: &mut impl Write,
     files_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let options = move_options(file_id.clone(), destination_folder_id, files_url);
     let target_resource_key = resource_key("drive", &file_id);
-    let moved = move_file_with_drive_unified_access(
-        config,
-        store,
-        account_override,
-        &target_resource_key,
-        &options,
-        state_path,
-    )
-    .await
-    .context("failed to move Google Drive file")?;
+    let moved = move_file_with_drive_unified_access(ctx, &target_resource_key, &options)
+        .await
+        .context("failed to move Google Drive file")?;
     write_moved_file(out, &moved)
 }
 
@@ -932,47 +751,34 @@ fn write_moved_file(out: &mut impl Write, moved: &MovedFile) -> Result<()> {
 }
 
 pub(super) async fn run_trash_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     file_id: String,
     out: &mut impl Write,
     files_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let mut options = DriveFileOperationOptions::new(file_id.clone());
     if let Some(files_url) = files_url {
         options = options.with_files_url(files_url);
     }
     let target_resource_key = resource_key("drive", &file_id);
-    trash_file_with_drive_unified_access(
-        config,
-        store,
-        account_override,
-        &target_resource_key,
-        &options,
-        state_path,
-    )
-    .await
-    .context("failed to move Google Drive file to trash")?;
+    trash_file_with_drive_unified_access(ctx, &target_resource_key, &options)
+        .await
+        .context("failed to move Google Drive file to trash")?;
 
     writeln!(out, "Trashed\t{file_id}").context("failed to write output")?;
     Ok(())
 }
 
 pub(super) async fn run_upload_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     path: PathBuf,
     folder: Option<String>,
     quiet: bool,
     out: &mut impl Write,
     upload_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let Some(folder_id) = folder.clone() else {
-        let client = AuthClient::from_config(config.clone(), store, account_override)?;
+        let client = AuthClient::from_config(ctx.config.clone(), ctx.store, ctx.account_override)?;
         return run_upload_to(&client, path, None, quiet, out, upload_url).await;
     };
 
@@ -983,17 +789,9 @@ pub(super) async fn run_upload_unified_to<S: AccountStore>(
     let options = upload_options(path, Some(folder_id.clone()), upload_url);
     let resource_key = resource_key("drive", &folder_id);
     let progress = (!quiet).then(|| new_upload_progress(file_size));
-    let uploaded = upload_with_drive_unified_access(
-        config,
-        store,
-        account_override,
-        &resource_key,
-        &options,
-        &progress,
-        state_path,
-    )
-    .await
-    .context("failed to upload Google Drive file")?;
+    let uploaded = upload_with_drive_unified_access(ctx, &resource_key, &options, &progress)
+        .await
+        .context("failed to upload Google Drive file")?;
 
     if let Some(progress) = progress {
         progress.finish_and_clear();
@@ -1006,14 +804,11 @@ pub(super) async fn run_upload_unified_to<S: AccountStore>(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn run_update_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     options: UpdateFileContentOptions,
     json: bool,
     quiet: bool,
     out: &mut impl Write,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let file_size = tokio::fs::metadata(&options.path)
         .await
@@ -1027,13 +822,10 @@ pub(super) async fn run_update_unified_to<S: AccountStore>(
     let target_resource_key = resource_key("drive", &options.file_id);
     let progress = (!quiet).then(|| new_upload_progress(file_size));
     let updated = update_file_content_with_drive_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         &options,
         &progress,
-        state_path,
     )
     .await
     .context("failed to update Google Drive file content")?;
@@ -1065,30 +857,20 @@ fn write_updated_file(out: &mut impl Write, updated: &UpdatedFile, json: bool) -
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn run_revisions_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     file_id: String,
     json: bool,
     out: &mut impl Write,
     files_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let mut options = DriveFileOperationOptions::new(file_id.clone());
     if let Some(files_url) = files_url {
         options = options.with_files_url(files_url);
     }
     let target_resource_key = resource_key("drive", &file_id);
-    let revisions = list_revisions_with_drive_unified_access(
-        config,
-        store,
-        account_override,
-        &target_resource_key,
-        &options,
-        state_path,
-    )
-    .await
-    .context("failed to list Google Drive file revisions")?;
+    let revisions = list_revisions_with_drive_unified_access(ctx, &target_resource_key, &options)
+        .await
+        .context("failed to list Google Drive file revisions")?;
 
     write_revisions(out, &revisions, json)
 }
@@ -1135,29 +917,18 @@ pub(super) fn upload_options(
 }
 
 pub(super) async fn run_download_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     file_id: String,
     output: Option<PathBuf>,
     quiet: bool,
     files_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let options = download_options(file_id.clone(), output, files_url);
     let resource_key = resource_key("drive", &file_id);
     let progress = (!quiet).then(new_download_progress);
-    let result = download_with_drive_unified_access(
-        config,
-        store,
-        account_override,
-        &resource_key,
-        &options,
-        &progress,
-        state_path,
-    )
-    .await
-    .context("failed to download Google Drive file")?;
+    let result = download_with_drive_unified_access(ctx, &resource_key, &options, &progress)
+        .await
+        .context("failed to download Google Drive file")?;
 
     if let Some(progress) = progress {
         progress.finish_and_clear();
@@ -1246,9 +1017,7 @@ pub(super) async fn run_list_to<S: AccountStore>(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn run_list_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     kind: DriveListKind,
     limit: Option<u32>,
     all: bool,
@@ -1258,10 +1027,9 @@ pub(super) async fn run_list_unified_to<S: AccountStore>(
     out: &mut impl Write,
     err: &mut impl Write,
     files_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let Some(parent_id) = query.parent.as_deref() else {
-        let client = AuthClient::from_config(config.clone(), store, account_override)?;
+        let client = AuthClient::from_config(ctx.config.clone(), ctx.store, ctx.account_override)?;
         return run_list_items_to(
             &client, kind, limit, all, &query, json, quiet, out, err, files_url,
         )
@@ -1270,9 +1038,7 @@ pub(super) async fn run_list_unified_to<S: AccountStore>(
 
     let resource_key = resource_key("drive", parent_id);
     let mut files = collect_list_items_with_drive_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &resource_key,
         kind,
         limit,
@@ -1281,7 +1047,6 @@ pub(super) async fn run_list_unified_to<S: AccountStore>(
         quiet,
         err,
         files_url,
-        state_path,
     )
     .await
     .context("failed to list Google Drive files")?;
@@ -1413,21 +1178,20 @@ async fn run_list_items_to<S: AccountStore>(
 }
 
 async fn upload_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &UploadFileOptions,
     progress: &Option<ProgressBar>,
-    state_path: Option<&Path>,
 ) -> DriveResult<UploadedFile> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, UploadedFile, DriveError> {
-            Box::pin(upload_as_account(config, store, options, progress, account))
+            Box::pin(upload_as_account(
+                ctx.config, ctx.store, options, progress, account,
+            ))
         },
         is_target_access_failure,
     )
@@ -1435,22 +1199,19 @@ async fn upload_with_drive_unified_access<S: AccountStore>(
 }
 
 async fn update_file_content_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &UpdateFileContentOptions,
     progress: &Option<ProgressBar>,
-    state_path: Option<&Path>,
 ) -> DriveResult<UpdatedFile> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, UpdatedFile, DriveError> {
             Box::pin(update_file_content_as_account(
-                config, store, options, progress, account,
+                ctx.config, ctx.store, options, progress, account,
             ))
         },
         is_target_access_failure,
@@ -1475,20 +1236,19 @@ async fn update_file_content_as_account<S: AccountStore>(
 }
 
 async fn list_revisions_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &DriveFileOperationOptions,
-    state_path: Option<&Path>,
 ) -> DriveResult<Vec<DriveRevision>> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, Vec<DriveRevision>, DriveError> {
-            Box::pin(list_revisions_as_account(config, store, options, account))
+            Box::pin(list_revisions_as_account(
+                ctx.config, ctx.store, options, account,
+            ))
         },
         is_target_access_failure,
     )
@@ -1506,20 +1266,19 @@ async fn list_revisions_as_account<S: AccountStore>(
 }
 
 async fn list_comments_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &ListCommentsOptions,
-    state_path: Option<&Path>,
 ) -> DriveResult<Vec<DriveComment>> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, Vec<DriveComment>, DriveError> {
-            Box::pin(list_comments_as_account(config, store, options, account))
+            Box::pin(list_comments_as_account(
+                ctx.config, ctx.store, options, account,
+            ))
         },
         is_target_access_failure,
     )
@@ -1527,20 +1286,19 @@ async fn list_comments_with_drive_unified_access<S: AccountStore>(
 }
 
 async fn create_comment_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &CreateCommentOptions,
-    state_path: Option<&Path>,
 ) -> DriveResult<DriveComment> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, DriveComment, DriveError> {
-            Box::pin(create_comment_as_account(config, store, options, account))
+            Box::pin(create_comment_as_account(
+                ctx.config, ctx.store, options, account,
+            ))
         },
         is_target_access_failure,
     )
@@ -1558,20 +1316,19 @@ async fn create_comment_as_account<S: AccountStore>(
 }
 
 async fn update_comment_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &UpdateCommentOptions,
-    state_path: Option<&Path>,
 ) -> DriveResult<DriveComment> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, DriveComment, DriveError> {
-            Box::pin(update_comment_as_account(config, store, options, account))
+            Box::pin(update_comment_as_account(
+                ctx.config, ctx.store, options, account,
+            ))
         },
         is_target_access_failure,
     )
@@ -1589,20 +1346,19 @@ async fn update_comment_as_account<S: AccountStore>(
 }
 
 async fn delete_comment_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &DeleteCommentOptions,
-    state_path: Option<&Path>,
 ) -> DriveResult<()> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, (), DriveError> {
-            Box::pin(delete_comment_as_account(config, store, options, account))
+            Box::pin(delete_comment_as_account(
+                ctx.config, ctx.store, options, account,
+            ))
         },
         is_target_access_failure,
     )
@@ -1620,20 +1376,19 @@ async fn delete_comment_as_account<S: AccountStore>(
 }
 
 async fn resolve_comment_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &ResolveCommentOptions,
-    state_path: Option<&Path>,
 ) -> DriveResult<DriveCommentReply> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, DriveCommentReply, DriveError> {
-            Box::pin(resolve_comment_as_account(config, store, options, account))
+            Box::pin(resolve_comment_as_account(
+                ctx.config, ctx.store, options, account,
+            ))
         },
         is_target_access_failure,
     )
@@ -1661,21 +1416,18 @@ async fn list_comments_as_account<S: AccountStore>(
 }
 
 async fn create_comment_reply_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &CreateCommentReplyOptions,
-    state_path: Option<&Path>,
 ) -> DriveResult<DriveCommentReply> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, DriveCommentReply, DriveError> {
             Box::pin(create_comment_reply_as_account(
-                config, store, options, account,
+                ctx.config, ctx.store, options, account,
             ))
         },
         is_target_access_failure,
@@ -1694,20 +1446,19 @@ async fn create_comment_reply_as_account<S: AccountStore>(
 }
 
 pub(crate) async fn create_file_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &CreateFileOptions,
-    state_path: Option<&Path>,
 ) -> DriveResult<CreatedFile> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, CreatedFile, DriveError> {
-            Box::pin(create_file_as_account(config, store, options, account))
+            Box::pin(create_file_as_account(
+                ctx.config, ctx.store, options, account,
+            ))
         },
         is_target_access_failure,
     )
@@ -1715,21 +1466,18 @@ pub(crate) async fn create_file_with_drive_unified_access<S: AccountStore>(
 }
 
 async fn convert_office_file_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &OfficeConversionOptions,
-    state_path: Option<&Path>,
 ) -> DriveResult<OfficeConversionResult> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, OfficeConversionResult, DriveError> {
             Box::pin(convert_office_file_as_account(
-                config, store, options, account,
+                ctx.config, ctx.store, options, account,
             ))
         },
         is_target_access_failure,
@@ -1738,20 +1486,19 @@ async fn convert_office_file_with_drive_unified_access<S: AccountStore>(
 }
 
 async fn move_file_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &MoveFileOptions,
-    state_path: Option<&Path>,
 ) -> DriveResult<MovedFile> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, MovedFile, DriveError> {
-            Box::pin(move_file_as_account(config, store, options, account))
+            Box::pin(move_file_as_account(
+                ctx.config, ctx.store, options, account,
+            ))
         },
         is_target_access_failure,
     )
@@ -1769,20 +1516,19 @@ async fn move_file_as_account<S: AccountStore>(
 }
 
 async fn trash_file_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &DriveFileOperationOptions,
-    state_path: Option<&Path>,
 ) -> DriveResult<()> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, (), DriveError> {
-            Box::pin(trash_file_as_account(config, store, options, account))
+            Box::pin(trash_file_as_account(
+                ctx.config, ctx.store, options, account,
+            ))
         },
         is_target_access_failure,
     )
@@ -1837,22 +1583,19 @@ async fn upload_as_account<S: AccountStore>(
 }
 
 async fn download_with_drive_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &DownloadFileOptions,
     progress: &Option<ProgressBar>,
-    state_path: Option<&Path>,
 ) -> DriveResult<DownloadedFile> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, DownloadedFile, DriveError> {
             Box::pin(download_as_account(
-                config, store, options, progress, account,
+                ctx.config, ctx.store, options, progress, account,
             ))
         },
         is_target_access_failure,
@@ -1879,9 +1622,7 @@ async fn download_as_account<S: AccountStore>(
 
 #[allow(clippy::too_many_arguments)]
 async fn collect_list_items_with_drive_unified_access<S: AccountStore, W: Write>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     kind: DriveListKind,
     limit: Option<u32>,
@@ -1890,18 +1631,17 @@ async fn collect_list_items_with_drive_unified_access<S: AccountStore, W: Write>
     quiet: bool,
     err: &mut W,
     files_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> DriveResult<Vec<DriveFile>> {
     let progress = UnifiedDriveListProgress::new(err);
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, Vec<DriveFile>, DriveError> {
             let progress = progress.clone();
             Box::pin(collect_list_items_as_account(
-                config, store, kind, limit, all, query, quiet, progress, files_url, account,
+                ctx.config, ctx.store, kind, limit, all, query, quiet, progress, files_url, account,
             ))
         },
         is_target_access_failure,

@@ -1,3 +1,4 @@
+use crate::commands::CommandContext;
 use std::io::Cursor;
 use std::path::PathBuf;
 
@@ -204,15 +205,12 @@ async fn run_get_unified_falls_back_and_maps_successful_account() {
 
     let mut out = Vec::new();
     run_get_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "presentation-123".into(),
         None,
         false,
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -250,15 +248,12 @@ async fn run_get_unified_prints_json_when_requested() {
     let (_state_dir, state_path) = write_test_state();
 
     run_get_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         "presentation-123".into(),
         None,
         true,
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -336,13 +331,10 @@ async fn run_deck_inspect_uses_account_fallback_for_thumbnail_access() {
     let mut out = Vec::new();
 
     run_deck_inspect_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         request,
         true,
         &mut out,
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -387,15 +379,12 @@ async fn run_batch_update_sends_request_body() {
     let (_state_dir, state_path) = write_test_state();
 
     run_batch_update_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         "presentation-123".into(),
         "-".into(),
         &mut input,
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -449,9 +438,7 @@ async fn run_slide_create_sends_create_slide_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_slide_create_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         SlideCreateRequest {
             presentation_id: "presentation-123".into(),
             object_id: Some("slide-2".into()),
@@ -460,7 +447,6 @@ async fn run_slide_create_sends_create_slide_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -505,9 +491,7 @@ async fn run_slide_move_sends_update_slides_position_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_slide_move_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         SlideMoveRequest {
             presentation_id: "presentation-123".into(),
             page_ids: vec!["slide-2".into(), "slide-3".into()],
@@ -515,7 +499,6 @@ async fn run_slide_move_sends_update_slides_position_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -536,9 +519,7 @@ async fn run_slide_move_rejects_empty_page_ids() {
     let (_state_dir, state_path) = write_test_state();
 
     let err = run_slide_move_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         SlideMoveRequest {
             presentation_id: "presentation-123".into(),
             page_ids: vec![],
@@ -546,7 +527,6 @@ async fn run_slide_move_rejects_empty_page_ids() {
         },
         &mut out,
         Some("https://example.invalid/slides/v1/presentations"),
-        Some(&state_path),
     )
     .await
     .unwrap_err();
@@ -587,16 +567,13 @@ async fn run_slide_delete_sends_delete_object_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_slide_delete_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         SlideDeleteRequest {
             presentation_id: "presentation-123".into(),
             page_id: "slide-2".into(),
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -640,16 +617,13 @@ async fn run_object_delete_sends_delete_object_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_object_delete_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectDeleteRequest {
             presentation_id: "presentation-123".into(),
             object_id: "box-1".into(),
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -701,9 +675,7 @@ async fn run_object_move_sends_update_transform_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_object_move_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectMoveRequest {
             presentation_id: "presentation-123".into(),
             object_id: "box-1".into(),
@@ -714,7 +686,6 @@ async fn run_object_move_sends_update_transform_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -759,9 +730,7 @@ async fn run_object_order_sends_update_z_order_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_object_order_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectOrderRequest {
             presentation_id: "presentation-123".into(),
             object_ids: vec!["box-1".into(), "image-1".into()],
@@ -769,7 +738,6 @@ async fn run_object_order_sends_update_z_order_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -820,9 +788,7 @@ async fn run_object_group_sends_group_objects_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_object_group_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectGroupRequest {
             presentation_id: "presentation-123".into(),
             object_ids: vec!["box-1".into(), "image-1".into()],
@@ -830,7 +796,6 @@ async fn run_object_group_sends_group_objects_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -851,9 +816,7 @@ async fn run_object_group_rejects_single_object_id() {
     let (_state_dir, state_path) = write_test_state();
 
     let err = run_object_group_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectGroupRequest {
             presentation_id: "presentation-123".into(),
             object_ids: vec!["box-1".into()],
@@ -861,7 +824,6 @@ async fn run_object_group_rejects_single_object_id() {
         },
         &mut out,
         Some("https://example.invalid/slides/v1/presentations"),
-        Some(&state_path),
     )
     .await
     .unwrap_err();
@@ -904,16 +866,13 @@ async fn run_object_ungroup_sends_ungroup_objects_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_object_ungroup_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectUngroupRequest {
             presentation_id: "presentation-123".into(),
             object_ids: vec!["group-1".into(), "group-2".into()],
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -977,9 +936,7 @@ async fn run_object_line_style_sends_update_line_properties_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_object_line_style_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectLineStyleRequest {
             presentation_id: "presentation-123".into(),
             object_id: "line-1".into(),
@@ -988,7 +945,6 @@ async fn run_object_line_style_sends_update_line_properties_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1009,9 +965,7 @@ async fn run_object_line_style_rejects_empty_style_update() {
     let (_state_dir, state_path) = write_test_state();
 
     let err = run_object_line_style_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectLineStyleRequest {
             presentation_id: "presentation-123".into(),
             object_id: "line-1".into(),
@@ -1020,7 +974,6 @@ async fn run_object_line_style_rejects_empty_style_update() {
         },
         &mut out,
         Some("https://example.invalid/slides/v1/presentations"),
-        Some(&state_path),
     )
     .await
     .unwrap_err();
@@ -1092,9 +1045,7 @@ async fn run_object_style_sends_update_shape_properties_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_object_style_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectStyleRequest {
             presentation_id: "presentation-123".into(),
             object_id: "shape-1".into(),
@@ -1104,7 +1055,6 @@ async fn run_object_style_sends_update_shape_properties_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1199,9 +1149,7 @@ async fn run_object_text_style_sends_update_text_style_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_object_text_style_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectTextStyleRequest {
             presentation_id: "presentation-123".into(),
             object_id: "shape-1".into(),
@@ -1216,7 +1164,6 @@ async fn run_object_text_style_sends_update_text_style_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1378,9 +1325,7 @@ async fn run_object_insert_text_sends_insert_text_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_object_insert_text_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectInsertTextRequest {
             presentation_id: "presentation-123".into(),
             object_id: "shape-1".into(),
@@ -1389,7 +1334,6 @@ async fn run_object_insert_text_sends_insert_text_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1451,9 +1395,7 @@ async fn run_object_delete_text_sends_delete_text_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_object_delete_text_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectDeleteTextRequest {
             presentation_id: "presentation-123".into(),
             object_id: "shape-1".into(),
@@ -1463,7 +1405,6 @@ async fn run_object_delete_text_sends_delete_text_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1583,9 +1524,7 @@ async fn run_slide_duplicate_sends_duplicate_object_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_slide_duplicate_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         SlideDuplicateRequest {
             presentation_id: "presentation-123".into(),
             page_id: "slide-1".into(),
@@ -1594,7 +1533,6 @@ async fn run_slide_duplicate_sends_duplicate_object_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1666,9 +1604,7 @@ async fn run_text_box_sends_create_shape_and_insert_text_requests() {
     let (_state_dir, state_path) = write_test_state();
 
     run_text_box_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         TextBoxRequest {
             presentation_id: "presentation-123".into(),
             page_id: "slide-1".into(),
@@ -1681,7 +1617,6 @@ async fn run_text_box_sends_create_shape_and_insert_text_requests() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1752,9 +1687,7 @@ async fn run_shape_sends_create_shape_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_shape_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ShapeRequest {
             presentation_id: "presentation-123".into(),
             page_id: "slide-1".into(),
@@ -1767,7 +1700,6 @@ async fn run_shape_sends_create_shape_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1838,9 +1770,7 @@ async fn run_line_sends_create_line_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_line_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         LineRequest {
             presentation_id: "presentation-123".into(),
             page_id: "slide-1".into(),
@@ -1853,7 +1783,6 @@ async fn run_line_sends_create_line_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1911,9 +1840,7 @@ async fn run_slide_background_sends_update_page_properties_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_slide_background_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         SlideBackgroundRequest {
             presentation_id: "presentation-123".into(),
             page_id: "slide-1".into(),
@@ -1921,7 +1848,6 @@ async fn run_slide_background_sends_update_page_properties_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2006,9 +1932,7 @@ async fn run_image_sends_create_image_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_image_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ImageRequest {
             presentation_id: "presentation-123".into(),
             page_id: "slide-1".into(),
@@ -2021,7 +1945,6 @@ async fn run_image_sends_create_image_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2093,9 +2016,7 @@ async fn run_video_sends_create_video_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_video_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         VideoRequest {
             presentation_id: "presentation-123".into(),
             page_id: "slide-1".into(),
@@ -2108,7 +2029,6 @@ async fn run_video_sends_create_video_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2199,9 +2119,7 @@ async fn run_table_sends_create_table_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_table_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         TableRequest {
             presentation_id: "presentation-123".into(),
             page_id: "slide-1".into(),
@@ -2215,7 +2133,6 @@ async fn run_table_sends_create_table_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2236,9 +2153,7 @@ async fn run_table_rejects_zero_dimensions() {
     let (_state_dir, state_path) = write_test_state();
 
     let err = run_table_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         TableRequest {
             presentation_id: "presentation-123".into(),
             page_id: "slide-1".into(),
@@ -2252,7 +2167,6 @@ async fn run_table_rejects_zero_dimensions() {
         },
         &mut out,
         Some("https://example.invalid/slides/v1/presentations"),
-        Some(&state_path),
     )
     .await
     .unwrap_err();
@@ -2295,9 +2209,7 @@ async fn run_object_alt_text_sends_update_page_element_alt_text_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_object_alt_text_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectAltTextRequest {
             presentation_id: "presentation-123".into(),
             object_id: "image-1".into(),
@@ -2306,7 +2218,6 @@ async fn run_object_alt_text_sends_update_page_element_alt_text_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2365,9 +2276,7 @@ async fn run_object_replace_image_sends_replace_image_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_object_replace_image_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ObjectReplaceImageRequest {
             presentation_id: "presentation-123".into(),
             image_id: "image-1".into(),
@@ -2376,7 +2285,6 @@ async fn run_object_replace_image_sends_replace_image_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2459,9 +2367,7 @@ async fn run_table_fill_sends_insert_text_requests_for_cells() {
     let (_state_dir, state_path) = write_test_state();
 
     run_table_fill_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         TableFillRequest {
             presentation_id: "presentation-123".into(),
             table_id: "table-1".into(),
@@ -2472,7 +2378,6 @@ async fn run_table_fill_sends_insert_text_requests_for_cells() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2556,9 +2461,7 @@ async fn run_table_insert_rows_sends_insert_table_rows_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_table_insert_rows_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         TableInsertRowsRequest {
             presentation_id: "presentation-123".into(),
             table_id: "table-1".into(),
@@ -2569,7 +2472,6 @@ async fn run_table_insert_rows_sends_insert_table_rows_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2634,9 +2536,7 @@ async fn run_table_delete_row_sends_delete_table_row_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_table_delete_row_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         TableDeleteRowRequest {
             presentation_id: "presentation-123".into(),
             table_id: "table-1".into(),
@@ -2645,7 +2545,6 @@ async fn run_table_delete_row_sends_delete_table_row_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2695,9 +2594,7 @@ async fn run_table_insert_columns_sends_insert_table_columns_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_table_insert_columns_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         TableInsertColumnsRequest {
             presentation_id: "presentation-123".into(),
             table_id: "table-1".into(),
@@ -2708,7 +2605,6 @@ async fn run_table_insert_columns_sends_insert_table_columns_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2773,9 +2669,7 @@ async fn run_table_delete_column_sends_delete_table_column_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_table_delete_column_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         TableDeleteColumnRequest {
             presentation_id: "presentation-123".into(),
             table_id: "table-1".into(),
@@ -2784,7 +2678,6 @@ async fn run_table_delete_column_sends_delete_table_column_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2836,9 +2729,7 @@ async fn run_table_merge_cells_sends_merge_table_cells_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_table_merge_cells_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         TableMergeCellsRequest {
             presentation_id: "presentation-123".into(),
             table_id: "table-1".into(),
@@ -2849,7 +2740,6 @@ async fn run_table_merge_cells_sends_merge_table_cells_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2916,9 +2806,7 @@ async fn run_table_unmerge_cells_sends_unmerge_table_cells_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_table_unmerge_cells_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         TableUnmergeCellsRequest {
             presentation_id: "presentation-123".into(),
             table_id: "table-1".into(),
@@ -2929,7 +2817,6 @@ async fn run_table_unmerge_cells_sends_unmerge_table_cells_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2999,9 +2886,7 @@ async fn run_replace_text_sends_replace_all_text_request() {
     let (_state_dir, state_path) = write_test_state();
 
     run_replace_text_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ReplaceTextRequest {
             presentation_id: "presentation-123".into(),
             find: "{{title}}".into(),
@@ -3011,7 +2896,6 @@ async fn run_replace_text_sends_replace_all_text_request() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -3065,9 +2949,7 @@ async fn run_replace_text_omits_page_object_ids_without_page_scope() {
     let (_state_dir, state_path) = write_test_state();
 
     run_replace_text_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ReplaceTextRequest {
             presentation_id: "presentation-123".into(),
             find: "draft".into(),
@@ -3077,7 +2959,6 @@ async fn run_replace_text_omits_page_object_ids_without_page_scope() {
         },
         &mut out,
         Some(&presentations_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -3098,9 +2979,7 @@ async fn run_replace_text_rejects_empty_find_text() {
     let (_state_dir, state_path) = write_test_state();
 
     let err = run_replace_text_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         ReplaceTextRequest {
             presentation_id: "presentation-123".into(),
             find: String::new(),
@@ -3110,7 +2989,6 @@ async fn run_replace_text_rejects_empty_find_text() {
         },
         &mut out,
         Some("https://example.invalid/slides/v1/presentations"),
-        Some(&state_path),
     )
     .await
     .unwrap_err();
