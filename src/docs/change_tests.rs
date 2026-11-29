@@ -10,8 +10,8 @@ use super::change::{
     set_request_body_required_revision_id, split_docs_request_bodies, write_docs_change_preview,
     ApplyListCommand, ApplyStylesCommand, ConfigurePageCommand, CopyNamedStylesCommand,
     CopyPageStyleCommand, EditTableCommand, InsertImageCommand, InsertTableCommand,
-    InsertTextCommand, PinTableHeaderRowsCommand, ReplaceTextCommand, SetTableColumnWidthsCommand,
-    StyleTableRowCommand, UpdateNamedStyleCommand,
+    InsertTextCommand, PinTableHeaderRowsCommand, ReplaceTarget, ReplaceTextCommand,
+    SetTableColumnWidthsCommand, StyleTableRowCommand, UpdateNamedStyleCommand,
 };
 use super::map::{
     build_document_map, DocumentLocation, DocumentMap, DocumentMapEntry, DocumentMapEntryKind,
@@ -250,10 +250,12 @@ fn text_changes_build_native_requests_and_compatible_dry_run_preview() {
         &ReplaceTextCommand {
             tab_id: None,
             document_id: "document-123".into(),
-            old_text: "Plan".into(),
+            target: ReplaceTarget::Text {
+                old_text: "Plan".into(),
+                match_number: None,
+                all: false,
+            },
             new_text: "Strategy".into(),
-            match_number: None,
-            all: false,
             suggest: false,
             dry_run: true,
             json: true,
@@ -1261,10 +1263,12 @@ fn suggested_text_changes_set_suggest_write_mode_beside_the_revision_guard() {
         &ReplaceTextCommand {
             tab_id: None,
             document_id: "document-123".into(),
-            old_text: "Plan".into(),
+            target: ReplaceTarget::Text {
+                old_text: "Plan".into(),
+                match_number: None,
+                all: false,
+            },
             new_text: "Strategy".into(),
-            match_number: None,
-            all: false,
             suggest: true,
             dry_run: true,
             json: false,

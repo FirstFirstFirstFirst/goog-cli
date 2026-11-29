@@ -4,7 +4,14 @@ use std::sync::OnceLock;
 
 use chrono::{SecondsFormat, Utc};
 
+mod markdown_write;
 mod suggestions;
+
+pub(super) use markdown_write::{
+    read_markdown_source, run_create_markdown_unified_to, run_insert_markdown_unified_to,
+    run_replace_markdown_unified_to, write_markdown_warnings, CreateMarkdownCommand,
+    MarkdownTarget,
+};
 
 pub(super) use suggestions::{
     run_list_suggestions_unified_to, run_suggestion_action_unified_to, DocsUnifiedTarget,
@@ -39,10 +46,10 @@ use crate::docs::{
         ApplyStylesCommand, ConfigurePageCommand, CopyNamedStylesCommand, CopyPageStyleCommand,
         CreateCommentCommand, CreateFooterCommand, CreateFootnoteCommand, CreateHeaderCommand,
         CreateNamedRangeCommand, DeleteNamedRangeCommand, EditTableCommand, InsertImageCommand,
-        InsertImageFit, InsertPageBreakCommand, InsertSectionBreakCommand, InsertTableCommand,
-        InsertTextCommand, PageFitOptions, PinTableHeaderRowsCommand, PreparedDocsChange,
-        ReplaceTextCommand, SetTableColumnWidthsCommand, StyleTableRowCommand,
-        UpdateNamedStyleCommand,
+        InsertImageFit, InsertMarkdownCommand, InsertPageBreakCommand, InsertSectionBreakCommand,
+        InsertTableCommand, InsertTextCommand, PageFitOptions, PinTableHeaderRowsCommand,
+        PreparedDocsChange, ReplaceMarkdownCommand, ReplaceTarget, ReplaceTextCommand,
+        SetTableColumnWidthsCommand, StyleTableRowCommand, UpdateNamedStyleCommand,
     },
     copy_document, create_document, extract_style_template, get_document,
     image_fit::{exact_size_preserves_aspect_ratio, ImageFitConstraints},
@@ -455,7 +462,30 @@ pub fn run<S: AccountStore>(
                 None,
             ))
         }
-        DocsCommand::Create { title, folder } => {
+        DocsCommand::Create {
+            title,
+            folder,
+            markdown: Some(markdown),
+        } => {
+            let markdown = read_markdown_source(&markdown)?;
+            let runtime =
+                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            runtime.block_on(run_create_markdown_unified_to(
+                markdown_target(config, store, account_override),
+                CreateMarkdownCommand {
+                    title,
+                    folder,
+                    markdown,
+                },
+                &mut std::io::stdout(),
+                &mut std::io::stderr(),
+            ))
+        }
+        DocsCommand::Create {
+            title,
+            folder,
+            markdown: None,
+        } => {
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             match folder {
@@ -668,6 +698,7 @@ pub fn run<S: AccountStore>(
                 DocsTextCommand::Insert {
                     document_id,
                     text,
+                    markdown,
                     at,
                     tab_id,
                     suggest,
@@ -679,6 +710,24 @@ pub fn run<S: AccountStore>(
             let selector = insert_text_selector(at)?;
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            if let Some(markdown) = markdown {
+                return runtime.block_on(run_insert_markdown_unified_to(
+                    markdown_target(config, store, account_override),
+                    InsertMarkdownCommand {
+                        document_id,
+                        markdown: read_markdown_source(&markdown)?,
+                        selector,
+                        tab_id,
+                        suggest,
+                        dry_run,
+                        json,
+                        required_revision_id,
+                    },
+                    &mut std::io::stdout(),
+                    &mut std::io::stderr(),
+                ));
+            }
+            let text = text.context("provide TEXT or --markdown FILE")?;
             runtime.block_on(run_insert_text_unified_to(
                 config,
                 store,
@@ -703,9 +752,15 @@ pub fn run<S: AccountStore>(
                 DocsTextCommand::Replace {
                     document_id,
                     old_text,
-                    new_text,
                     match_number,
                     all,
+                    from_index,
+                    to_index,
+                    entry,
+                    page,
+                    line,
+                    new_text,
+                    markdown,
                     tab_id,
                     suggest,
                     dry_run,
@@ -713,18 +768,48 @@ pub fn run<S: AccountStore>(
                     required_revision_id,
                 },
         } => {
+            let target = replace_target(
+                old_text,
+                match_number,
+                all,
+                RangeSelectorFlags {
+                    from_index,
+                    to_index,
+                    entry,
+                    page,
+                    line,
+                    text: None,
+                    match_number: None,
+                },
+            )?;
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            if let Some(markdown) = markdown {
+                return runtime.block_on(run_replace_markdown_unified_to(
+                    markdown_target(config, store, account_override),
+                    ReplaceMarkdownCommand {
+                        document_id,
+                        markdown: read_markdown_source(&markdown)?,
+                        target,
+                        tab_id,
+                        suggest,
+                        dry_run,
+                        json,
+                        required_revision_id,
+                    },
+                    &mut std::io::stdout(),
+                    &mut std::io::stderr(),
+                ));
+            }
+            let new_text = new_text.context("provide --replace TEXT or --markdown FILE")?;
             runtime.block_on(run_replace_text_unified_to(
                 config,
                 store,
                 account_override,
                 ReplaceTextCommand {
                     document_id,
-                    old_text,
+                    target,
                     new_text,
-                    match_number,
-                    all,
                     tab_id,
                     suggest,
                     dry_run,
@@ -1674,6 +1759,44 @@ pub fn run<S: AccountStore>(
     }
 }
 
+fn markdown_target<'a, S: AccountStore>(
+    config: &'a Config,
+    store: &'a S,
+    account_override: Option<&'a str>,
+) -> MarkdownTarget<'a, S> {
+    MarkdownTarget {
+        config,
+        store,
+        account_override,
+        documents_url: None,
+        state_path: None,
+    }
+}
+
+fn replace_target(
+    old_text: Option<String>,
+    match_number: Option<usize>,
+    all: bool,
+    range_flags: RangeSelectorFlags,
+) -> Result<ReplaceTarget> {
+    let has_range = range_flags.from_index.is_some()
+        || range_flags.to_index.is_some()
+        || range_flags.entry.is_some()
+        || range_flags.page.is_some()
+        || range_flags.line.is_some();
+    match old_text {
+        Some(_) if has_range => bail!(
+            "provide exactly one Document Range: --find TEXT, --from-index with --to-index, --entry, or --page with --line"
+        ),
+        Some(old_text) => Ok(ReplaceTarget::Text {
+            old_text,
+            match_number,
+            all,
+        }),
+        None => range_selector_from_flags(range_flags, "--find").map(ReplaceTarget::Range),
+    }
+}
+
 fn docs_unified_target<'a, S: AccountStore>(
     config: &'a Config,
     store: &'a S,
@@ -1845,10 +1968,7 @@ pub(super) async fn run_export_markdown_unified_to<S: AccountStore>(
         Some(tab) => render_markdown(&scope_document_to_tab(&document, Some(tab))?),
         None => render_markdown(&document),
     };
-    for (warning, count) in exported.warnings.iter() {
-        writeln!(err, "warning: {} ({count})", warning.message())
-            .context("failed to write Markdown export warnings")?;
-    }
+    write_markdown_warnings(err, &exported.warnings)?;
     match command.output {
         Some(path) => {
             std::fs::write(&path, &exported.markdown)
@@ -4464,6 +4584,25 @@ async fn apply_docs_change_requests_unified<S: AccountStore>(
         .with_context(|| format!("failed to apply Google Docs {command_name}"))?;
         required_revision_id = request_body_required_revision_id(&response);
         final_response = response;
+    }
+
+    if let Some(mut request_body) = change.follow_up_request_body(&final_response)? {
+        set_request_body_required_revision_id(&mut request_body, required_revision_id.as_deref());
+        let options =
+            batch_update_document_options(document_id.clone(), request_body, documents_url);
+        let response = run_with_docs_unified_access(
+            config,
+            store,
+            account_override,
+            &resource_key,
+            DocsAccessAttempt::BatchUpdate(&options),
+            state_path,
+        )
+        .await
+        .with_context(|| {
+            format!("applied Google Docs {command_name}, but failed to write its footnote text")
+        })?;
+        final_response = merge_batch_update_responses(final_response, response);
     }
 
     Ok(final_response)

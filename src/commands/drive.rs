@@ -1693,7 +1693,7 @@ async fn create_comment_reply_as_account<S: AccountStore>(
     create_comment_reply(&client, options).await
 }
 
-async fn create_file_with_drive_unified_access<S: AccountStore>(
+pub(crate) async fn create_file_with_drive_unified_access<S: AccountStore>(
     config: &Config,
     store: &S,
     account_override: Option<&str>,

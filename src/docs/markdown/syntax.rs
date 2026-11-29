@@ -15,6 +15,8 @@ pub const TAB_MARKER_CLOSE: &str = " -->";
 pub const HARD_BREAK: &str = "\\\n";
 pub const TABLE_CELL_BREAK: &str = "<br>";
 pub const SOFT_LINE_BREAK: char = '\u{b}';
+pub const BULLET_LIST_PRESET: &str = "BULLET_DISC_CIRCLE_SQUARE";
+pub const NUMBERED_LIST_PRESET: &str = "NUMBERED_DECIMAL_ALPHA_ROMAN";
 
 const NAMED_MONOSPACE_FONT_FAMILIES: &[&str] = &[
     "courier",
@@ -59,6 +61,19 @@ pub fn tab_marker(path: &[String]) -> String {
         .unwrap_or_default()
         .replace('>', "\\u003e");
     format!("{TAB_MARKER_OPEN}{encoded}{TAB_MARKER_CLOSE}")
+}
+
+pub fn parse_tab_marker(line: &str) -> Option<Vec<String>> {
+    let encoded = line
+        .trim()
+        .strip_prefix(TAB_MARKER_OPEN)?
+        .strip_suffix(TAB_MARKER_CLOSE)?;
+    serde_json::from_str(encoded).ok()
+}
+
+pub fn is_line_break_html(html: &str) -> bool {
+    let tag = html.trim().to_ascii_lowercase().replace(' ', "");
+    tag == TABLE_CELL_BREAK || tag == "<br/>"
 }
 
 pub fn escape_text(text: &str) -> String {
