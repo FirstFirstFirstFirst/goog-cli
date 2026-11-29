@@ -18,6 +18,7 @@
   - Insert and replace text
   - Work in one tab
   - Export as Markdown
+  - Write Markdown
   - Apply styles
   - Internal navigation
   - Images
@@ -47,7 +48,7 @@
 
 ## Command selection
 
-- Use `goog docs create` for a blank native document.
+- Use `goog docs create` for a blank native document, or `goog docs create --markdown FILE` to start from Markdown.
 - Use `goog docs copy` when a source document contains native tables of contents, page-number auto text, positioned images, first-page headers, or other components that the Docs API cannot create.
 - Use `goog docs compare` for source-to-target inventory, visual-system, formatting, and mapped-content acceptance checks.
 - Use `goog docs get` for raw structure and revision metadata.
@@ -62,6 +63,7 @@
 - Use `--suggest` on `goog docs text insert` and `text replace` when the owner should accept or reject each change, and `goog docs suggestions` with `suggestion-accept`, `suggestion-reject`, and `suggestion-delete` to review suggestions.
 - Use `goog docs export-pdf` for page-level visual QA.
 - Use `goog docs export-markdown` to read a Document, or one tab, as Markdown.
+- Use `--markdown FILE` on `goog docs text insert` and `text replace` to write headings, lists, tables, links, code, images, and footnotes in one previewable edit.
 
 Use `goog docs batch-update` only when no high-level command supports the required operation.
 Keep any temporary JSON request body in task-local scratch space and remove it after verification.
@@ -441,8 +443,11 @@ target/debug/goog docs text insert DOCUMENT_ID $'Decision\n' --at before-heading
 target/debug/goog docs text insert DOCUMENT_ID 'Approved' --at after-text:'Status: '
 target/debug/goog docs text search DOCUMENT_ID 'revenue'
 target/debug/goog docs text replace DOCUMENT_ID --find 'Draft' --replace 'Final' --dry-run --json
+target/debug/goog docs text replace DOCUMENT_ID --entry 7 --replace 'Rewritten paragraph' --dry-run
 ```
 
+`text replace` takes one Document Range: `--find TEXT` with optional `--match N` or `--all`, `--from-index` with `--to-index`, `--entry N`, or `--page P --line L`.
+A range that ends with a paragraph break keeps the break, so replacing an entry replaces its text and leaves the paragraph count around it unchanged.
 Quote selectors and text containing spaces.
 Use ANSI-C shell quoting for intentional newlines.
 
@@ -490,6 +495,28 @@ With `--tab-id` only that tab's own body is exported, without a marker and witho
 Every loss is written to stderr as `warning: ... (count)`, so stdout stays pure Markdown.
 Underline, superscript, subscript, page and column breaks, equations, tables of contents, drawings, merged cells, block content inside cells, links to headings or bookmarks, and pending suggestions are reported this way.
 Image links point to Google-hosted URLs that expire about 30 minutes after export, so download any image you need to keep.
+
+### Write Markdown
+
+`--markdown FILE`, or `--markdown -` for stdin, writes Markdown as native Docs formatting through the same mapping the export uses:
+
+```bash
+target/debug/goog docs create 'Quarterly operating review' --markdown ./review.md
+target/debug/goog docs text insert DOCUMENT_ID --markdown ./section.md --at after-heading:'Summary' --dry-run
+target/debug/goog docs text insert DOCUMENT_ID --markdown ./section.md --at after-heading:'Summary' --required-revision-id "$REVISION_ID"
+target/debug/goog docs text replace DOCUMENT_ID --entry 7 --markdown ./section.md --suggest
+printf '**Approved** by finance' | target/debug/goog docs text insert DOCUMENT_ID --markdown - --at after-text:'Status: '
+```
+
+`#` to `######` become Heading 1 to 6, `**`, `*` and `~~` become bold, italic and strikethrough, and `[text](url)` becomes a link.
+`` `code` `` and fenced code blocks use Courier New; a fenced block becomes one paragraph with line breaks.
+`-` and `1.` lists become bullet and numbered lists nested by indentation, pipe tables become tables with `<br>` splitting paragraphs inside a cell, `![alt](https://...)` inserts an image from a public URL, and `[^1]` footnotes become footnotes.
+A single plain paragraph is inserted inline at the location; anything else is inserted as whole paragraphs with their own named styles.
+Footnote text goes in a second Batch Update after Google Docs returns the new footnote IDs; the dry run lists each footnote and the request that creates it.
+`docs create --markdown` turns Tab Markers into tabs and child tabs with those titles, so a multi-tab export can be written back whole; insert and replace refuse Tab Markers and take `--tab-id` instead.
+Local image paths are refused before anything is written; upload the image with `docs image insert --file` instead.
+Horizontal rules, block quotes, raw HTML, image alt text, and numbered-list start numbers have no Docs API form, so each is dropped and reported on stderr as `warning: ... (count)`.
+Exporting a Document and creating a new one from that Markdown gives the same Markdown again, except that a Title paragraph comes back as Heading 1 and the losses the export already reported stay lost.
 
 ### Apply styles
 
@@ -786,6 +813,7 @@ target/debug/goog docs copy --help
 target/debug/goog docs compare --help
 target/debug/goog docs export-pdf --help
 target/debug/goog docs export-markdown --help
+target/debug/goog docs text replace --help
 target/debug/goog docs style named --help
 target/debug/goog docs style page --help
 target/debug/goog docs style copy-named --help

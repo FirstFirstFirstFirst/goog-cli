@@ -249,6 +249,7 @@ Include ordinary emoji directly in `--text` when desired.
 goog docs list --limit 20
 goog docs create "Q3 Report"
 goog docs create "Q3 Report" --folder FOLDER_ID
+goog docs create "Q3 Report" --markdown ./report.md
 goog docs export-text DOCUMENT_ID
 goog docs export-markdown DOCUMENT_ID > report.md
 goog docs export-markdown DOCUMENT_ID --tab-id "Appendix" --output ./appendix.md
@@ -263,6 +264,8 @@ goog docs map DOCUMENT_ID --tab-id "Appendix"
 goog docs text search DOCUMENT_ID "quarterly plan"
 goog docs text replace DOCUMENT_ID --find "lazy dog" --replace "sleepy cat" --suggest
 goog docs text insert DOCUMENT_ID "Reviewed draft. " --at "before-text:The quick" --suggest
+goog docs text insert DOCUMENT_ID --markdown ./section.md --at "after-heading:Summary" --dry-run
+goog docs text replace DOCUMENT_ID --entry 4 --markdown ./section.md --suggest
 goog docs suggestions DOCUMENT_ID --open
 goog docs suggestion-accept DOCUMENT_ID --suggestion-id SUGGESTION_ID
 goog docs suggestion-reject DOCUMENT_ID --all
@@ -302,6 +305,14 @@ Headings, bold, italic, strikethrough, links, nested bullet and numbered lists, 
 Without `--tab-id` every tab is exported, and a Document with more than one tab gets a `<!-- goog:tab ["Tab"] -->` line before each tab; with `--tab-id` only that tab's own body is exported.
 Anything Markdown cannot express, such as underline, page breaks or merged table cells, is listed on stderr with a count.
 Image links point to Google-hosted URLs that expire about 30 minutes after export.
+
+`--markdown FILE` (or `-` for stdin) writes Markdown back as native Docs formatting.
+`docs create --markdown` fills a new Document, and turns the `<!-- goog:tab [...] -->` lines of a multi-tab export into tabs and child tabs.
+`docs text insert --markdown` inserts at a `--at` location, and `docs text replace --markdown` replaces a Document Range: `--find` text, `--from-index` and `--to-index`, `--entry`, or `--page` and `--line`.
+Both keep `--dry-run`, `--suggest`, `--tab-id` and `--required-revision-id`.
+The same elements the export produces come back: headings, bold, italic, strikethrough, links, code in Courier New, nested lists, tables, images from public URLs and footnotes.
+Exporting a Document and creating a new one from that Markdown gives the same Markdown again.
+Horizontal rules, block quotes, raw HTML, image alt text and list start numbers have no Docs API form, so each is reported on stderr.
 
 `docs comment-create` adds a comment anchored to Document text, the same way a comment added in the Docs editor is anchored.
 The text is highlighted, the comment card sits next to it in the margin, and the comments panel shows the quoted text.

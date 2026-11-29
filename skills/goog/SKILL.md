@@ -90,6 +90,7 @@ Read [Google Drive](references/drive.md) before Drive work.
 - `goog docs compare` checks semantic fidelity between documents.
 - `goog docs export-pdf` supports page-level visual inspection.
 - `goog docs export-markdown` exports a Document, or one tab with `--tab-id`, as Markdown.
+- `goog docs create --markdown`, `text insert --markdown`, and `text replace --markdown` write Markdown as native Docs formatting.
 - `goog docs batch-update` is the raw fallback when no high-level command fits.
 
 Read [Google Docs](references/docs.md) before Docs work.
