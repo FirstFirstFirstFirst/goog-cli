@@ -62,6 +62,7 @@ use crate::docs::{
     map::DocumentSegment,
     map::InsertTextSelector,
     map::RangeSelector,
+    markdown::render_markdown,
     style_template::{load_style_template_in, save_style_template_in},
     suggestion::{SuggestionAction, SuggestionSelection},
     tab::scope_document_to_tab,
@@ -481,6 +482,28 @@ pub fn run<S: AccountStore>(
                 account_override,
                 document_id,
                 &mut std::io::stdout(),
+                None,
+                None,
+            ))
+        }
+        DocsCommand::ExportMarkdown {
+            document_id,
+            tab_id,
+            output,
+        } => {
+            let runtime =
+                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            runtime.block_on(run_export_markdown_unified_to(
+                config,
+                store,
+                account_override,
+                ExportMarkdownCommand {
+                    document_id,
+                    tab_id,
+                    output: output.map(PathBuf::from),
+                },
+                &mut std::io::stdout(),
+                &mut std::io::stderr(),
                 None,
                 None,
             ))
@@ -1790,6 +1813,53 @@ pub(super) async fn run_export_text_unified_to<S: AccountStore>(
     .await
     .context("failed to fetch Google Docs Document")?;
     write_exported_text(out, &document)
+}
+
+pub(super) struct ExportMarkdownCommand {
+    pub(super) document_id: String,
+    pub(super) tab_id: Option<String>,
+    pub(super) output: Option<PathBuf>,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn run_export_markdown_unified_to<S: AccountStore>(
+    config: &Config,
+    store: &S,
+    account_override: Option<&str>,
+    command: ExportMarkdownCommand,
+    out: &mut impl Write,
+    err: &mut impl Write,
+    documents_url: Option<&str>,
+    state_path: Option<&Path>,
+) -> Result<()> {
+    let (document, _) = get_document_unified_with_account(
+        config,
+        store,
+        account_override,
+        command.document_id,
+        documents_url,
+        state_path,
+    )
+    .await?;
+    let exported = match command.tab_id.as_deref() {
+        Some(tab) => render_markdown(&scope_document_to_tab(&document, Some(tab))?),
+        None => render_markdown(&document),
+    };
+    for (warning, count) in exported.warnings.iter() {
+        writeln!(err, "warning: {} ({count})", warning.message())
+            .context("failed to write Markdown export warnings")?;
+    }
+    match command.output {
+        Some(path) => {
+            std::fs::write(&path, &exported.markdown)
+                .with_context(|| format!("failed to write Markdown to {}", path.display()))?;
+            writeln!(out, "{}\t{}", path.display(), exported.markdown.len())
+                .context("failed to write output")
+        }
+        None => out
+            .write_all(exported.markdown.as_bytes())
+            .context("failed to write Docs Markdown"),
+    }
 }
 
 fn write_exported_text(out: &mut impl Write, document: &serde_json::Value) -> Result<()> {
