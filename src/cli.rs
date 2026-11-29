@@ -3668,6 +3668,8 @@ pub enum MailCommand {
         #[arg(long, short)]
         output: Option<String>,
     },
+    #[command(flatten)]
+    Mailbox(MailboxCommand),
     /// List Gmail drafts, or search drafts when a query is provided
     Drafts {
         /// Gmail search query to filter drafts. Omit to list the most recent drafts.
@@ -3739,6 +3741,99 @@ pub struct MailDraftArgs {
     /// Attachment filename to remove from an existing draft. Repeat for multiple attachments.
     #[arg(long, requires = "draft_id")]
     pub remove_attachment: Vec<String>,
+    /// Emit JSON instead of human-readable output
+    #[arg(long)]
+    pub json: bool,
+}
+
+const MAIL_MODIFY_HELP: &str = "Notes:
+  --add-label and --remove-label take a label ID or name; list them with `goog mail labels`.
+  --archive removes INBOX, --read removes UNREAD and --unread adds UNREAD.
+  With --thread the change applies to every message in the thread.";
+
+const MAIL_UNTRASH_HELP: &str = "Notes:
+  Gmail removes INBOX when a message moves to Trash, and restoring it does not add INBOX back.
+  Run `goog mail modify ID --add-label INBOX` to return it to the Inbox.";
+
+/// Gmail label and mailbox commands. None of them deletes a message permanently.
+#[derive(Debug, Subcommand)]
+pub enum MailboxCommand {
+    /// List Gmail labels with their IDs
+    Labels {
+        /// Emit JSON instead of human-readable output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create a Gmail label. Name it Parent/Child to nest it under an existing label.
+    LabelCreate {
+        /// Name of the new label, such as Projects/Alpha
+        name: String,
+        /// Show the label that would be created without creating it
+        #[arg(long)]
+        dry_run: bool,
+        /// Emit JSON instead of human-readable output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Delete a Gmail label. Its messages stay and only lose that label.
+    LabelDelete {
+        /// Label ID or name to delete
+        label: String,
+        /// Show the label that would be deleted without deleting it
+        #[arg(long)]
+        dry_run: bool,
+        /// Emit JSON instead of human-readable output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add or remove labels, archive, or mark read or unread on one message or thread
+    #[command(
+        after_help = MAIL_MODIFY_HELP,
+        group(ArgGroup::new("mailbox_change").required(true).multiple(true).args(["add_label", "remove_label", "archive", "read", "unread"])),
+    )]
+    Modify {
+        #[command(flatten)]
+        target: MailboxTargetArgs,
+        /// Label ID or name to add. Repeat for multiple labels.
+        #[arg(long)]
+        add_label: Vec<String>,
+        /// Label ID or name to remove. Repeat for multiple labels.
+        #[arg(long)]
+        remove_label: Vec<String>,
+        /// Archive: remove the message or thread from the Inbox
+        #[arg(long)]
+        archive: bool,
+        /// Mark as read
+        #[arg(long, conflicts_with = "unread")]
+        read: bool,
+        /// Mark as unread
+        #[arg(long)]
+        unread: bool,
+    },
+    /// Move a message or thread to Trash, where Gmail keeps it for 30 days
+    Trash {
+        #[command(flatten)]
+        target: MailboxTargetArgs,
+    },
+    /// Restore a message or thread from Trash
+    #[command(after_help = MAIL_UNTRASH_HELP)]
+    Untrash {
+        #[command(flatten)]
+        target: MailboxTargetArgs,
+    },
+}
+
+/// The message or thread a mailbox command changes.
+#[derive(Debug, Args)]
+pub struct MailboxTargetArgs {
+    /// Gmail message ID or URL. With --thread, a thread ID or URL.
+    pub id: String,
+    /// Change the whole thread instead of one message
+    #[arg(long)]
+    pub thread: bool,
+    /// Show the label changes without applying them
+    #[arg(long)]
+    pub dry_run: bool,
     /// Emit JSON instead of human-readable output
     #[arg(long)]
     pub json: bool,

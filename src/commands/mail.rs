@@ -82,6 +82,9 @@ pub fn run<S: AccountStore>(
                 None,
             ))
         }
+        MailCommand::Mailbox(command) => {
+            super::mail_mailbox::run(command, config, store, account_override)
+        }
         MailCommand::Drafts { query, limit, json } => {
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;

@@ -534,6 +534,13 @@ goog mail read-draft DRAFT_ID
 goog mail draft DRAFT_ID --body @./revised.txt
 goog mail draft DRAFT_ID --add-cc lead@example.com --remove-attachment old-report.pdf
 goog mail discard-draft DRAFT_ID
+goog mail labels
+goog mail label-create 'Projects/Alpha'
+goog mail modify MESSAGE_ID --add-label 'Projects/Alpha' --archive --read --dry-run
+goog mail modify THREAD_ID --thread --unread
+goog mail trash MESSAGE_ID
+goog mail untrash MESSAGE_ID
+goog mail label-delete 'Projects/Alpha'
 goog mail download MESSAGE_ID ATTACHMENT_ID --output invoice.pdf
 ```
 

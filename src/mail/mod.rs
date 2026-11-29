@@ -1,6 +1,8 @@
 pub mod draft;
 pub mod draft_reference;
 pub mod error;
+pub mod label;
+pub mod mailbox;
 
 pub use draft::{
     DraftAttachment, DraftBody, DraftBodyFormat, DraftEdit, DraftMessage, DraftThread,
@@ -8,6 +10,13 @@ pub use draft::{
 };
 pub use draft_reference::{draft_web_link, parse_draft_reference, DraftReference};
 pub use error::MailError;
+pub use label::{
+    create_label, delete_label, find_label, get_label, label_name, list_labels, Label,
+    LabelDetails, LabelType, GMAIL_USER_URL,
+};
+pub use mailbox::{
+    change_target, get_target_messages, LabelChange, MailboxAction, MailboxTarget, TargetMessage,
+};
 
 use base64::Engine;
 use reqwest::{Response, StatusCode};
