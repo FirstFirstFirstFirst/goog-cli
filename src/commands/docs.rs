@@ -1,3 +1,4 @@
+use super::CommandContext;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -135,14 +136,14 @@ pub(super) struct LocalImageDrivePublicOptions<'a> {
 }
 
 pub(super) async fn run_local_image_drive_public<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     options: LocalImageDrivePublicOptions<'_>,
     out: &mut impl Write,
 ) -> Result<()> {
-    let account = account_override.context("local image insertion requires --account EMAIL")?;
-    let client = AuthClient::from_config(config.clone(), store, Some(account))?;
+    let account = ctx
+        .account_override
+        .context("local image insertion requires --account EMAIL")?;
+    let client = AuthClient::from_config(ctx.config.clone(), ctx.store, Some(account))?;
     let account = client.account_email().to_string();
     let source = inspect_local_image(options.image_path)?;
     let fit = resolve_local_image_fit(source.dimensions, options.sizing)?;
@@ -190,9 +191,7 @@ pub(super) async fn run_local_image_drive_public<S: AccountStore>(
     );
     let mut docs_output = Vec::new();
     let insertion = run_insert_image_unified_to(
-        config,
-        store,
-        Some(&account),
+        &CommandContext::new(ctx.config, ctx.store, Some(&account), options.state_path),
         InsertImageCommand {
             document_id: options.document_id.to_string(),
             image_uri,
@@ -207,7 +206,6 @@ pub(super) async fn run_local_image_drive_public<S: AccountStore>(
         },
         &mut docs_output,
         options.documents_url,
-        options.state_path,
     )
     .await;
     let cleanup = if options.keep_staged {
@@ -261,14 +259,14 @@ fn is_public_sharing_policy_blocked(error: &DriveError) -> bool {
 }
 
 pub(super) async fn run_local_image_staging_command<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     options: LocalImageStagingCommandOptions<'_>,
     out: &mut impl Write,
 ) -> Result<()> {
-    let account = account_override.context("local image insertion requires --account EMAIL")?;
-    let account = AuthClient::from_config(config.clone(), store, Some(account))?
+    let account = ctx
+        .account_override
+        .context("local image insertion requires --account EMAIL")?;
+    let account = AuthClient::from_config(ctx.config.clone(), ctx.store, Some(account))?
         .account_email()
         .to_string();
     let source = inspect_local_image(options.image_path)?;
@@ -276,9 +274,7 @@ pub(super) async fn run_local_image_staging_command<S: AccountStore>(
     let staged = stage_with_command(options.staging_command, &source.path, source.mime_type)?;
     let mut docs_output = Vec::new();
     let insertion = run_insert_image_unified_to(
-        config,
-        store,
-        Some(&account),
+        &CommandContext::new(ctx.config, ctx.store, Some(&account), options.state_path),
         InsertImageCommand {
             document_id: options.document_id.to_string(),
             image_uri: staged.uri.clone(),
@@ -293,7 +289,6 @@ pub(super) async fn run_local_image_staging_command<S: AccountStore>(
         },
         &mut docs_output,
         options.documents_url,
-        options.state_path,
     )
     .await;
     let cleanup = if options.keep_staged {
@@ -344,9 +339,7 @@ pub(super) async fn run_local_image_staging_command<S: AccountStore>(
 }
 
 pub(super) async fn write_local_image_dry_run<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     options: LocalImageDryRunOptions<'_>,
     out: &mut impl Write,
 ) -> Result<()> {
@@ -354,8 +347,10 @@ pub(super) async fn write_local_image_dry_run<S: AccountStore>(
         bail!("--staging-command cannot be combined with --staging drive-public");
     }
     let source = inspect_local_image(options.image_path)?;
-    let account = account_override.context("local image insertion requires --account EMAIL")?;
-    let account = AuthClient::from_config(config.clone(), store, Some(account))?
+    let account = ctx
+        .account_override
+        .context("local image insertion requires --account EMAIL")?;
+    let account = AuthClient::from_config(ctx.config.clone(), ctx.store, Some(account))?
         .account_email()
         .to_string();
     let requested = match options.staging {
@@ -370,9 +365,7 @@ pub(super) async fn write_local_image_dry_run<S: AccountStore>(
     let fit = resolve_local_image_fit(source.dimensions, options.sizing)?;
     let mut preview_bytes = Vec::new();
     run_insert_image_unified_to(
-        config,
-        store,
-        Some(&account),
+        &CommandContext::new(ctx.config, ctx.store, Some(&account), options.state_path),
         InsertImageCommand {
             document_id: options.document_id.to_string(),
             image_uri: "https://staging.invalid/goog-local-image".into(),
@@ -387,7 +380,6 @@ pub(super) async fn write_local_image_dry_run<S: AccountStore>(
         },
         &mut preview_bytes,
         options.documents_url,
-        options.state_path,
     )
     .await?;
     if !options.json {
@@ -437,6 +429,7 @@ pub fn run<S: AccountStore>(
     output_json_by_default: bool,
     quiet: bool,
 ) -> Result<()> {
+    let ctx = &CommandContext::new(config, store, account_override, None);
     cmd.normalize_document_id();
     match cmd {
         DocsCommand::List {
@@ -448,13 +441,14 @@ pub fn run<S: AccountStore>(
             let json = super::drive::should_emit_json(json, output_json_by_default);
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
-            runtime.block_on(super::drive::run_docs_list_command_to(
-                config,
-                store,
-                account_override,
-                limit,
-                all,
-                folder,
+            runtime.block_on(super::drive::run_list_unified_to(
+                ctx,
+                super::drive::DriveListRequest::in_folder(
+                    super::drive::DriveListKind::Docs,
+                    limit,
+                    all,
+                    folder,
+                ),
                 json,
                 quiet,
                 &mut std::io::stdout(),
@@ -471,7 +465,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_create_markdown_unified_to(
-                markdown_target(config, store, account_override),
+                markdown_target(ctx),
                 CreateMarkdownCommand {
                     title,
                     folder,
@@ -490,12 +484,9 @@ pub fn run<S: AccountStore>(
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             match folder {
                 Some(folder) => runtime.block_on(super::drive::run_create_file_unified_to(
-                    config,
-                    store,
-                    account_override,
+                    ctx,
                     CreateFileOptions::new(CreatedFileKind::Document, title, folder),
                     &mut std::io::stdout(),
-                    None,
                 )),
                 None => {
                     let client = AuthClient::from_config(config.clone(), store, account_override)?;
@@ -507,12 +498,9 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_export_text_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 document_id,
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -524,9 +512,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_export_markdown_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 ExportMarkdownCommand {
                     document_id,
                     tab_id,
@@ -534,7 +520,6 @@ pub fn run<S: AccountStore>(
                 },
                 &mut std::io::stdout(),
                 &mut std::io::stderr(),
-                None,
                 None,
             ))
         }
@@ -585,9 +570,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_compare_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 CompareDocumentsCommand {
                     source_document_id,
                     target_document_id,
@@ -605,7 +588,6 @@ pub fn run<S: AccountStore>(
                 },
                 &mut std::io::stdout(),
                 None,
-                None,
             ))
         }
         DocsCommand::ExportPdf {
@@ -615,13 +597,10 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_export_pdf_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 document_id,
                 PathBuf::from(output),
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -643,28 +622,22 @@ pub fn run<S: AccountStore>(
                     bail!("--type cannot be combined with content selectors");
                 }
                 runtime.block_on(run_get_content_unified_to(
-                    config,
-                    store,
-                    account_override,
+                    ctx,
                     document_id,
                     tab_id,
                     selector,
                     json,
                     &mut std::io::stdout(),
                     None,
-                    None,
                 ))
             } else {
                 runtime.block_on(run_map_unified_to(
-                    config,
-                    store,
-                    account_override,
+                    ctx,
                     document_id,
                     tab_id,
                     type_,
                     json,
                     &mut std::io::stdout(),
-                    None,
                     None,
                 ))
             }
@@ -681,15 +654,12 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_search_text_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 document_id,
                 tab_id,
                 text,
                 json,
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -712,7 +682,7 @@ pub fn run<S: AccountStore>(
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             if let Some(markdown) = markdown {
                 return runtime.block_on(run_insert_markdown_unified_to(
-                    markdown_target(config, store, account_override),
+                    markdown_target(ctx),
                     InsertMarkdownCommand {
                         document_id,
                         markdown: read_markdown_source(&markdown)?,
@@ -729,9 +699,7 @@ pub fn run<S: AccountStore>(
             }
             let text = text.context("provide TEXT or --markdown FILE")?;
             runtime.block_on(run_insert_text_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 InsertTextCommand {
                     document_id,
                     text,
@@ -743,7 +711,6 @@ pub fn run<S: AccountStore>(
                     required_revision_id,
                 },
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -786,7 +753,7 @@ pub fn run<S: AccountStore>(
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             if let Some(markdown) = markdown {
                 return runtime.block_on(run_replace_markdown_unified_to(
-                    markdown_target(config, store, account_override),
+                    markdown_target(ctx),
                     ReplaceMarkdownCommand {
                         document_id,
                         markdown: read_markdown_source(&markdown)?,
@@ -803,9 +770,7 @@ pub fn run<S: AccountStore>(
             }
             let new_text = new_text.context("provide --replace TEXT or --markdown FILE")?;
             runtime.block_on(run_replace_text_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 ReplaceTextCommand {
                     document_id,
                     target,
@@ -817,7 +782,6 @@ pub fn run<S: AccountStore>(
                     required_revision_id,
                 },
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -866,9 +830,7 @@ pub fn run<S: AccountStore>(
                 }
                 if dry_run {
                     return runtime.block_on(write_local_image_dry_run(
-                        config,
-                        store,
-                        account_override,
+                        ctx,
                         LocalImageDryRunOptions {
                             document_id: &document_id,
                             image_path: &image_path,
@@ -889,9 +851,7 @@ pub fn run<S: AccountStore>(
                 }
                 if let Some(staging_command) = staging_command.as_deref() {
                     return runtime.block_on(run_local_image_staging_command(
-                        config,
-                        store,
-                        account_override,
+                        ctx,
                         LocalImageStagingCommandOptions {
                             document_id: &document_id,
                             image_path: &image_path,
@@ -911,9 +871,7 @@ pub fn run<S: AccountStore>(
                     ));
                 }
                 return runtime.block_on(run_local_image_drive_public(
-                    config,
-                    store,
-                    account_override,
+                    ctx,
                     LocalImageDrivePublicOptions {
                         document_id: &document_id,
                         image_path: &image_path,
@@ -937,9 +895,7 @@ pub fn run<S: AccountStore>(
             runtime.block_on(async {
                 let fit = resolve_remote_image_fit(&image_uri, sizing).await?;
                 run_insert_image_unified_to(
-                    config,
-                    store,
-                    account_override,
+                    ctx,
                     InsertImageCommand {
                         document_id,
                         image_uri,
@@ -953,7 +909,6 @@ pub fn run<S: AccountStore>(
                         required_revision_id,
                     },
                     &mut std::io::stdout(),
-                    None,
                     None,
                 )
                 .await
@@ -973,9 +928,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_insert_page_break_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 InsertPageBreakCommand {
                     document_id,
                     selector,
@@ -984,7 +937,6 @@ pub fn run<S: AccountStore>(
                     required_revision_id,
                 },
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -1003,9 +955,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_insert_section_break_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 InsertSectionBreakCommand {
                     document_id,
                     section_type,
@@ -1015,7 +965,6 @@ pub fn run<S: AccountStore>(
                     required_revision_id,
                 },
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -1033,9 +982,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_create_header_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 CreateHeaderCommand {
                     document_id,
                     text,
@@ -1045,7 +992,6 @@ pub fn run<S: AccountStore>(
                     required_revision_id,
                 },
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -1063,9 +1009,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_create_footer_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 CreateFooterCommand {
                     document_id,
                     text,
@@ -1075,7 +1019,6 @@ pub fn run<S: AccountStore>(
                     required_revision_id,
                 },
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -1093,9 +1036,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_create_footnote_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 CreateFootnoteCommand {
                     document_id,
                     selector,
@@ -1104,7 +1045,6 @@ pub fn run<S: AccountStore>(
                     required_revision_id,
                 },
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -1126,9 +1066,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_insert_table_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 InsertTableCommand {
                     document_id,
                     data,
@@ -1141,7 +1079,6 @@ pub fn run<S: AccountStore>(
                     no_auto_style,
                 },
                 &mut std::io::stdout(),
-                None,
                 None,
                 None,
             ))
@@ -1160,9 +1097,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_set_table_column_widths_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 SetTableColumnWidthsCommand {
                     document_id,
                     table_id,
@@ -1172,7 +1107,6 @@ pub fn run<S: AccountStore>(
                     required_revision_id,
                 },
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -1195,9 +1129,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_style_table_row_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 StyleTableRowCommand {
                     document_id,
                     table_id,
@@ -1212,7 +1144,6 @@ pub fn run<S: AccountStore>(
                     required_revision_id,
                 },
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -1230,9 +1161,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_pin_table_header_rows_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 PinTableHeaderRowsCommand {
                     document_id,
                     table_id,
@@ -1242,7 +1171,6 @@ pub fn run<S: AccountStore>(
                     required_revision_id,
                 },
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -1261,9 +1189,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_edit_table_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 EditTableCommand {
                     document_id,
                     table_id,
@@ -1275,233 +1201,9 @@ pub fn run<S: AccountStore>(
                 },
                 &mut std::io::stdout(),
                 None,
-                None,
             ))
         }
-        DocsCommand::Style {
-            command:
-                DocsStyleCommand::Apply {
-                    document_id,
-                    from_index,
-                    to_index,
-                    segment_id,
-                    entry,
-                    page,
-                    line,
-                    text,
-                    match_number,
-                    bold,
-                    italic,
-                    underline,
-                    font_size,
-                    font_family,
-                    foreground_color,
-                    link_heading_id,
-                    alignment,
-                    direction,
-                    space_above,
-                    space_below,
-                    line_spacing,
-                    spacing_mode,
-                    indent_start,
-                    indent_end,
-                    indent_first_line,
-                    keep_with_next,
-                    keep_lines_together,
-                    avoid_widow_and_orphan,
-                    page_break_before,
-                    heading,
-                    style_json,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                    no_cached_style,
-                },
-        } => {
-            let selector =
-                range_selector(from_index, to_index, entry, page, line, text, match_number)?;
-            let runtime =
-                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
-            runtime.block_on(run_apply_styles_unified_to(
-                config,
-                store,
-                account_override,
-                ApplyStylesCommand {
-                    document_id,
-                    selector,
-                    segment_id: segment_id.map(|segment_id| *segment_id),
-                    bold,
-                    italic,
-                    underline,
-                    font_size,
-                    font_family,
-                    foreground_color,
-                    link_heading_id: link_heading_id.map(|heading_id| *heading_id),
-                    alignment,
-                    direction,
-                    space_above,
-                    space_below,
-                    line_spacing,
-                    spacing_mode,
-                    indent_start,
-                    indent_end,
-                    indent_first_line,
-                    keep_with_next,
-                    keep_lines_together,
-                    avoid_widow_and_orphan,
-                    page_break_before,
-                    heading,
-                    style_json: style_json.map(|style_json| *style_json),
-                    dry_run,
-                    json,
-                    required_revision_id: required_revision_id
-                        .map(|required_revision_id| *required_revision_id),
-                    no_auto_style: no_cached_style,
-                },
-                &mut std::io::stdout(),
-                None,
-                None,
-                None,
-            ))
-        }
-        DocsCommand::Style {
-            command:
-                DocsStyleCommand::Named {
-                    document_id,
-                    named_style,
-                    style_json,
-                    tab_id,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-        } => {
-            let runtime =
-                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
-            runtime.block_on(run_update_named_style_unified_to(
-                config,
-                store,
-                account_override,
-                UpdateNamedStyleCommand {
-                    document_id,
-                    named_style,
-                    style_json: *style_json,
-                    tab_id,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-                &mut std::io::stdout(),
-                None,
-                None,
-            ))
-        }
-        DocsCommand::Style {
-            command:
-                DocsStyleCommand::CopyNamed {
-                    source_document_id,
-                    target_document_id,
-                    source_tab_id,
-                    target_tab_id,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-        } => {
-            let runtime =
-                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
-            runtime.block_on(run_copy_named_styles_unified_to(
-                config,
-                store,
-                account_override,
-                CopyNamedStylesCommand {
-                    source_document_id,
-                    target_document_id,
-                    source_tab_id,
-                    target_tab_id,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-                &mut std::io::stdout(),
-                None,
-                None,
-            ))
-        }
-        DocsCommand::Style {
-            command:
-                DocsStyleCommand::Page {
-                    document_id,
-                    page_width,
-                    page_height,
-                    margin_top,
-                    margin_bottom,
-                    margin_left,
-                    margin_right,
-                    margin_header,
-                    margin_footer,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-        } => {
-            let runtime =
-                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
-            runtime.block_on(run_configure_page_unified_to(
-                config,
-                store,
-                account_override,
-                ConfigurePageCommand {
-                    document_id,
-                    page_width,
-                    page_height,
-                    margin_top,
-                    margin_bottom,
-                    margin_left,
-                    margin_right,
-                    margin_header,
-                    margin_footer,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-                &mut std::io::stdout(),
-                None,
-                None,
-            ))
-        }
-        DocsCommand::Style {
-            command:
-                DocsStyleCommand::CopyPage {
-                    source_document_id,
-                    target_document_id,
-                    source_tab_id,
-                    target_tab_id,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-        } => {
-            let runtime =
-                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
-            runtime.block_on(run_copy_page_style_unified_to(
-                config,
-                store,
-                account_override,
-                CopyPageStyleCommand {
-                    source_document_id,
-                    target_document_id,
-                    source_tab_id,
-                    target_tab_id,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-                &mut std::io::stdout(),
-                None,
-                None,
-            ))
-        }
+        DocsCommand::Style { command } => run_style_command(ctx, *command),
         DocsCommand::ListFormat {
             command:
                 crate::cli::DocsListCommand::Apply {
@@ -1526,9 +1228,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_apply_list_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 ApplyListCommand {
                     document_id,
                     selector,
@@ -1540,7 +1240,6 @@ pub fn run<S: AccountStore>(
                     no_auto_style: no_cached_style,
                 },
                 &mut std::io::stdout(),
-                None,
                 None,
                 None,
             ))
@@ -1587,9 +1286,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_create_comment_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 CreateCommentCommand {
                     document_id,
                     content,
@@ -1600,7 +1297,6 @@ pub fn run<S: AccountStore>(
                     required_revision_id,
                 },
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -1676,7 +1372,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_list_suggestions_unified_to(
-                docs_unified_target(config, store, account_override, document_id),
+                docs_unified_target(ctx, document_id),
                 open,
                 &mut std::io::stdout(),
             ))
@@ -1686,7 +1382,7 @@ pub fn run<S: AccountStore>(
             suggestion_ids,
             all,
         } => run_suggestion_action_command(
-            docs_unified_target(config, store, account_override, document_id),
+            docs_unified_target(ctx, document_id),
             SuggestionAction::Accept,
             SuggestionSelection::from_flags(suggestion_ids, all)?,
         ),
@@ -1695,7 +1391,7 @@ pub fn run<S: AccountStore>(
             suggestion_ids,
             all,
         } => run_suggestion_action_command(
-            docs_unified_target(config, store, account_override, document_id),
+            docs_unified_target(ctx, document_id),
             SuggestionAction::Reject,
             SuggestionSelection::from_flags(suggestion_ids, all)?,
         ),
@@ -1703,17 +1399,13 @@ pub fn run<S: AccountStore>(
             document_id,
             suggestion_ids,
         } => run_suggestion_action_command(
-            docs_unified_target(config, store, account_override, document_id),
+            docs_unified_target(ctx, document_id),
             SuggestionAction::Delete,
             SuggestionSelection::from_flags(suggestion_ids, false)?,
         ),
-        DocsCommand::NamedRange { command } => run_named_range_command(
-            command,
-            config,
-            store,
-            account_override,
-            &mut std::io::stdout(),
-        ),
+        DocsCommand::NamedRange { command } => {
+            run_named_range_command(command, ctx, &mut std::io::stdout())
+        }
         DocsCommand::Get {
             document_id,
             fields,
@@ -1722,14 +1414,11 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_get_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 document_id,
                 fields,
                 include_tabs_content,
                 &mut std::io::stdout(),
-                None,
                 None,
                 None,
             ))
@@ -1742,34 +1431,226 @@ pub fn run<S: AccountStore>(
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             let mut stdin = std::io::stdin();
             runtime.block_on(run_batch_update_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 document_id,
                 requests,
                 &mut stdin,
                 &mut std::io::stdout(),
                 None,
-                None,
             ))
         }
-        DocsCommand::Style {
-            command: DocsStyleCommand::Template { document_id, json },
-        } => run_show_style_template(&document_id, json, &mut std::io::stdout(), None),
     }
 }
 
-fn markdown_target<'a, S: AccountStore>(
-    config: &'a Config,
-    store: &'a S,
-    account_override: Option<&'a str>,
-) -> MarkdownTarget<'a, S> {
+fn run_style_command<S: AccountStore>(
+    ctx: &CommandContext<'_, S>,
+    command: DocsStyleCommand,
+) -> Result<()> {
+    match command {
+        DocsStyleCommand::Apply {
+            document_id,
+            from_index,
+            to_index,
+            segment_id,
+            entry,
+            page,
+            line,
+            text,
+            match_number,
+            bold,
+            italic,
+            underline,
+            font_size,
+            font_family,
+            foreground_color,
+            link_heading_id,
+            alignment,
+            direction,
+            space_above,
+            space_below,
+            line_spacing,
+            spacing_mode,
+            indent_start,
+            indent_end,
+            indent_first_line,
+            keep_with_next,
+            keep_lines_together,
+            avoid_widow_and_orphan,
+            page_break_before,
+            heading,
+            style_json,
+            dry_run,
+            json,
+            required_revision_id,
+            no_cached_style,
+        } => {
+            let selector =
+                range_selector(from_index, to_index, entry, page, line, text, match_number)?;
+            let runtime =
+                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            runtime.block_on(run_apply_styles_unified_to(
+                ctx,
+                ApplyStylesCommand {
+                    document_id,
+                    selector,
+                    segment_id: segment_id.map(|segment_id| *segment_id),
+                    bold,
+                    italic,
+                    underline,
+                    font_size,
+                    font_family,
+                    foreground_color,
+                    link_heading_id: link_heading_id.map(|heading_id| *heading_id),
+                    alignment,
+                    direction,
+                    space_above,
+                    space_below,
+                    line_spacing,
+                    spacing_mode,
+                    indent_start,
+                    indent_end,
+                    indent_first_line,
+                    keep_with_next,
+                    keep_lines_together,
+                    avoid_widow_and_orphan,
+                    page_break_before,
+                    heading,
+                    style_json: style_json.map(|style_json| *style_json),
+                    dry_run,
+                    json,
+                    required_revision_id: required_revision_id
+                        .map(|required_revision_id| *required_revision_id),
+                    no_auto_style: no_cached_style,
+                },
+                &mut std::io::stdout(),
+                None,
+                None,
+            ))
+        }
+        DocsStyleCommand::Named {
+            document_id,
+            named_style,
+            style_json,
+            tab_id,
+            dry_run,
+            json,
+            required_revision_id,
+        } => {
+            let runtime =
+                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            runtime.block_on(run_update_named_style_unified_to(
+                ctx,
+                UpdateNamedStyleCommand {
+                    document_id,
+                    named_style,
+                    style_json: *style_json,
+                    tab_id,
+                    dry_run,
+                    json,
+                    required_revision_id,
+                },
+                &mut std::io::stdout(),
+                None,
+            ))
+        }
+        DocsStyleCommand::CopyNamed {
+            source_document_id,
+            target_document_id,
+            source_tab_id,
+            target_tab_id,
+            dry_run,
+            json,
+            required_revision_id,
+        } => {
+            let runtime =
+                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            runtime.block_on(run_copy_named_styles_unified_to(
+                ctx,
+                CopyNamedStylesCommand {
+                    source_document_id,
+                    target_document_id,
+                    source_tab_id,
+                    target_tab_id,
+                    dry_run,
+                    json,
+                    required_revision_id,
+                },
+                &mut std::io::stdout(),
+                None,
+            ))
+        }
+        DocsStyleCommand::Page {
+            document_id,
+            page_width,
+            page_height,
+            margin_top,
+            margin_bottom,
+            margin_left,
+            margin_right,
+            margin_header,
+            margin_footer,
+            dry_run,
+            json,
+            required_revision_id,
+        } => {
+            let runtime =
+                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            runtime.block_on(run_configure_page_unified_to(
+                ctx,
+                ConfigurePageCommand {
+                    document_id,
+                    page_width,
+                    page_height,
+                    margin_top,
+                    margin_bottom,
+                    margin_left,
+                    margin_right,
+                    margin_header,
+                    margin_footer,
+                    dry_run,
+                    json,
+                    required_revision_id,
+                },
+                &mut std::io::stdout(),
+                None,
+            ))
+        }
+        DocsStyleCommand::CopyPage {
+            source_document_id,
+            target_document_id,
+            source_tab_id,
+            target_tab_id,
+            dry_run,
+            json,
+            required_revision_id,
+        } => {
+            let runtime =
+                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            runtime.block_on(run_copy_page_style_unified_to(
+                ctx,
+                CopyPageStyleCommand {
+                    source_document_id,
+                    target_document_id,
+                    source_tab_id,
+                    target_tab_id,
+                    dry_run,
+                    json,
+                    required_revision_id,
+                },
+                &mut std::io::stdout(),
+                None,
+            ))
+        }
+        DocsStyleCommand::Template { document_id, json } => {
+            run_show_style_template(&document_id, json, &mut std::io::stdout(), None)
+        }
+    }
+}
+
+fn markdown_target<'a, S: AccountStore>(ctx: &CommandContext<'a, S>) -> MarkdownTarget<'a, S> {
     MarkdownTarget {
-        config,
-        store,
-        account_override,
+        ctx: *ctx,
         documents_url: None,
-        state_path: None,
     }
 }
 
@@ -1798,18 +1679,13 @@ fn replace_target(
 }
 
 fn docs_unified_target<'a, S: AccountStore>(
-    config: &'a Config,
-    store: &'a S,
-    account_override: Option<&'a str>,
+    ctx: &CommandContext<'a, S>,
     document_id: String,
 ) -> DocsUnifiedTarget<'a, S> {
     DocsUnifiedTarget {
-        config,
-        store,
-        account_override,
+        ctx: *ctx,
         document_id,
         documents_url: None,
-        state_path: None,
     }
 }
 
@@ -1829,9 +1705,7 @@ fn run_suggestion_action_command<S: AccountStore>(
 
 fn run_named_range_command<S: AccountStore>(
     command: DocsNamedRangeCommand,
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     out: &mut impl Write,
 ) -> Result<()> {
     match command {
@@ -1854,9 +1728,7 @@ fn run_named_range_command<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_create_named_range_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 CreateNamedRangeCommand {
                     document_id,
                     name,
@@ -1866,7 +1738,6 @@ fn run_named_range_command<S: AccountStore>(
                     required_revision_id,
                 },
                 out,
-                None,
                 None,
             ))
         }
@@ -1881,9 +1752,7 @@ fn run_named_range_command<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_delete_named_range_unified_to(
-                config,
-                store,
-                account_override,
+                ctx,
                 DeleteNamedRangeCommand {
                     document_id,
                     named_range_id,
@@ -1893,7 +1762,6 @@ fn run_named_range_command<S: AccountStore>(
                     required_revision_id,
                 },
                 out,
-                None,
                 None,
             ))
         }
@@ -1915,26 +1783,17 @@ pub(super) async fn run_export_text_to<S: AccountStore>(
 }
 
 pub(super) async fn run_export_text_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     document_id: String,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let options = get_document_options(document_id.clone(), None, true, documents_url);
     let resource_key = resource_key("docs", &document_id);
-    let document = run_with_docs_unified_access(
-        config,
-        store,
-        account_override,
-        &resource_key,
-        DocsAccessAttempt::Get(&options),
-        state_path,
-    )
-    .await
-    .context("failed to fetch Google Docs Document")?;
+    let document =
+        run_with_docs_unified_access(ctx, &resource_key, DocsAccessAttempt::Get(&options))
+            .await
+            .context("failed to fetch Google Docs Document")?;
     write_exported_text(out, &document)
 }
 
@@ -1944,26 +1803,15 @@ pub(super) struct ExportMarkdownCommand {
     pub(super) output: Option<PathBuf>,
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_export_markdown_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: ExportMarkdownCommand,
     out: &mut impl Write,
     err: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let (document, _) = get_document_unified_with_account(
-        config,
-        store,
-        account_override,
-        command.document_id,
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let (document, _) =
+        get_document_unified_with_account(ctx, command.document_id, documents_url).await?;
     let exported = match command.tab_id.as_deref() {
         Some(tab) => render_markdown(&scope_document_to_tab(&document, Some(tab))?),
         None => render_markdown(&document),
@@ -2001,27 +1849,16 @@ pub(super) async fn run_map_to<S: AccountStore>(
 }
 
 pub(super) async fn run_map_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     document_id: String,
     tab_id: Option<String>,
     map_type: DocsMapType,
     json: bool,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_tab_document_map_unified(
-        config,
-        store,
-        account_override,
-        document_id,
-        tab_id.as_deref(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_tab_document_map_unified(ctx, document_id, tab_id.as_deref(), documents_url).await?;
     write_document_map(out, &document_map, map_type, json)
 }
 
@@ -2097,34 +1934,35 @@ pub(super) fn validate_executable_sha256(required_executable_sha256: Option<&str
 }
 
 pub(super) async fn run_compare_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: CompareDocumentsCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     validate_executable_sha256(command.required_executable_sha256.as_deref())?;
-    let source_account_override = command.source_account.as_deref().or(account_override);
-    let target_account_override = command.target_account.as_deref().or(account_override);
+    let source_account_override = command.source_account.as_deref().or(ctx.account_override);
+    let target_account_override = command.target_account.as_deref().or(ctx.account_override);
     let (source_document, source_account) = get_document_unified_with_account(
-        config,
-        store,
-        source_account_override,
+        &CommandContext::new(
+            ctx.config,
+            ctx.store,
+            source_account_override,
+            ctx.state_path,
+        ),
         command.source_document_id,
         documents_url,
-        state_path,
     )
     .await?;
     let source_map = build_document_map(&source_document);
     let (target_document, target_account) = get_document_unified_with_account(
-        config,
-        store,
-        target_account_override,
+        &CommandContext::new(
+            ctx.config,
+            ctx.store,
+            target_account_override,
+            ctx.state_path,
+        ),
         command.target_document_id,
         documents_url,
-        state_path,
     )
     .await?;
     let target_map = build_document_map(&target_document);
@@ -2151,7 +1989,7 @@ pub(super) async fn run_compare_unified_to<S: AccountStore>(
                 summary_only: command.summary_only,
                 difference_pattern: command.difference_pattern.as_deref(),
             },
-            account_override,
+            account_override: ctx.account_override,
             source_account: Some(&source_account),
             target_account: Some(&target_account),
         },
@@ -2174,27 +2012,16 @@ pub(super) async fn run_search_text_to<S: AccountStore>(
 }
 
 pub(super) async fn run_search_text_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     document_id: String,
     tab_id: Option<String>,
     text: String,
     json: bool,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_tab_document_map_unified(
-        config,
-        store,
-        account_override,
-        document_id,
-        tab_id.as_deref(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_tab_document_map_unified(ctx, document_id, tab_id.as_deref(), documents_url).await?;
     let ranges = search_document_text(&document_map, &text);
     write_search_text_results(out, &ranges, json)
 }
@@ -2214,27 +2041,16 @@ pub(super) async fn run_get_content_to<S: AccountStore>(
 }
 
 pub(super) async fn run_get_content_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     document_id: String,
     tab_id: Option<String>,
     selector: ContentSelector,
     json: bool,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_tab_document_map_unified(
-        config,
-        store,
-        account_override,
-        document_id,
-        tab_id.as_deref(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_tab_document_map_unified(ctx, document_id, tab_id.as_deref(), documents_url).await?;
     let entry = resolve_content_entry(&document_map, &selector)?;
     write_content_entry(out, &document_map, entry, json)
 }
@@ -2267,36 +2083,27 @@ pub(super) async fn run_insert_text_to<S: AccountStore>(
 }
 
 pub(super) async fn run_insert_text_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: InsertTextCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let document_map = get_tab_document_map_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id.clone(),
         command.tab_id.as_deref(),
         documents_url,
-        state_path,
     )
     .await?;
     let change = prepare_insert_text_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -2329,36 +2136,27 @@ pub(super) async fn run_replace_text_to<S: AccountStore>(
 }
 
 pub(super) async fn run_replace_text_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: ReplaceTextCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let document_map = get_tab_document_map_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id.clone(),
         command.tab_id.as_deref(),
         documents_url,
-        state_path,
     )
     .await?;
     let change = prepare_replace_text_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -2493,35 +2291,22 @@ pub(super) async fn run_insert_image_to<S: AccountStore>(
 }
 
 pub(super) async fn run_insert_image_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: InsertImageCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_insert_image_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -2548,35 +2333,22 @@ pub(super) async fn run_insert_page_break_to<S: AccountStore>(
 }
 
 pub(super) async fn run_insert_page_break_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: InsertPageBreakCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_insert_page_break_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -2603,35 +2375,22 @@ pub(super) async fn run_insert_section_break_to<S: AccountStore>(
 }
 
 pub(super) async fn run_insert_section_break_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: InsertSectionBreakCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_insert_section_break_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -2647,13 +2406,15 @@ pub(super) async fn run_create_header_to<S: AccountStore>(
     let change = prepare_create_header_change(&document_map, &command);
     apply_or_preview_created_segment(
         client,
-        command.document_id,
+        CreatedSegment {
+            document_id: command.document_id,
+            text: command.text.as_deref(),
+            reply_key: "createHeader",
+            id_key: "headerId",
+            dry_run: command.dry_run,
+            json: command.json,
+        },
         change,
-        command.text.as_deref(),
-        "createHeader",
-        "headerId",
-        command.dry_run,
-        command.json,
         out,
         documents_url,
     )
@@ -2661,38 +2422,27 @@ pub(super) async fn run_create_header_to<S: AccountStore>(
 }
 
 pub(super) async fn run_create_header_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: CreateHeaderCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_create_header_change(&document_map, &command);
     apply_or_preview_created_segment_unified(
-        config,
-        store,
-        account_override,
-        command.document_id,
+        ctx,
+        CreatedSegment {
+            document_id: command.document_id,
+            text: command.text.as_deref(),
+            reply_key: "createHeader",
+            id_key: "headerId",
+            dry_run: command.dry_run,
+            json: command.json,
+        },
         change,
-        command.text.as_deref(),
-        "createHeader",
-        "headerId",
-        command.dry_run,
-        command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -2708,13 +2458,15 @@ pub(super) async fn run_create_footer_to<S: AccountStore>(
     let change = prepare_create_footer_change(&document_map, &command);
     apply_or_preview_created_segment(
         client,
-        command.document_id,
+        CreatedSegment {
+            document_id: command.document_id,
+            text: command.text.as_deref(),
+            reply_key: "createFooter",
+            id_key: "footerId",
+            dry_run: command.dry_run,
+            json: command.json,
+        },
         change,
-        command.text.as_deref(),
-        "createFooter",
-        "footerId",
-        command.dry_run,
-        command.json,
         out,
         documents_url,
     )
@@ -2722,56 +2474,58 @@ pub(super) async fn run_create_footer_to<S: AccountStore>(
 }
 
 pub(super) async fn run_create_footer_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: CreateFooterCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_create_footer_change(&document_map, &command);
     apply_or_preview_created_segment_unified(
-        config,
-        store,
-        account_override,
-        command.document_id,
+        ctx,
+        CreatedSegment {
+            document_id: command.document_id,
+            text: command.text.as_deref(),
+            reply_key: "createFooter",
+            id_key: "footerId",
+            dry_run: command.dry_run,
+            json: command.json,
+        },
         change,
-        command.text.as_deref(),
-        "createFooter",
-        "footerId",
-        command.dry_run,
-        command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
 
-#[cfg(test)]
-#[allow(clippy::too_many_arguments)]
-async fn apply_or_preview_created_segment<S: AccountStore>(
-    client: &AuthClient<'_, S>,
+/// A header or footer to create, with the reply and ID keys that name it
+/// in the Batch Update response and the text to put in it.
+struct CreatedSegment<'a> {
     document_id: String,
-    change: PreparedDocsChange,
-    text: Option<&str>,
-    reply_key: &str,
-    id_key: &str,
+    text: Option<&'a str>,
+    reply_key: &'static str,
+    id_key: &'static str,
     dry_run: bool,
     json: bool,
+}
+
+#[cfg(test)]
+async fn apply_or_preview_created_segment<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    segment: CreatedSegment<'_>,
+    change: PreparedDocsChange,
     out: &mut impl Write,
     documents_url: Option<&str>,
 ) -> Result<()> {
+    let CreatedSegment {
+        document_id,
+        text,
+        reply_key,
+        id_key,
+        dry_run,
+        json,
+    } = segment;
     if dry_run || text.is_none() {
         return apply_or_preview_docs_change(
             client,
@@ -2805,48 +2559,36 @@ async fn apply_or_preview_created_segment<S: AccountStore>(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn apply_or_preview_created_segment_unified<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
-    document_id: String,
+    ctx: &CommandContext<'_, S>,
+    segment: CreatedSegment<'_>,
     change: PreparedDocsChange,
-    text: Option<&str>,
-    reply_key: &str,
-    id_key: &str,
-    dry_run: bool,
-    json: bool,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
+    let CreatedSegment {
+        document_id,
+        text,
+        reply_key,
+        id_key,
+        dry_run,
+        json,
+    } = segment;
     if dry_run || text.is_none() {
         return apply_or_preview_docs_change_unified(
-            config,
-            store,
-            account_override,
+            ctx,
             document_id,
             change,
             dry_run,
             json,
             out,
             documents_url,
-            state_path,
         )
         .await;
     }
 
-    let create_response = apply_docs_change_requests_unified(
-        config,
-        store,
-        account_override,
-        document_id.clone(),
-        change,
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let create_response =
+        apply_docs_change_requests_unified(ctx, document_id.clone(), change, documents_url).await?;
     let segment_id = created_segment_id(&create_response, reply_key, id_key)?;
     let request_body = segment_text_request_body(
         segment_id,
@@ -2855,16 +2597,10 @@ async fn apply_or_preview_created_segment_unified<S: AccountStore>(
     );
     let options = batch_update_document_options(document_id.clone(), request_body, documents_url);
     let resource_key = resource_key("docs", &document_id);
-    let text_response = run_with_docs_unified_access(
-        config,
-        store,
-        account_override,
-        &resource_key,
-        DocsAccessAttempt::BatchUpdate(&options),
-        state_path,
-    )
-    .await
-    .with_context(|| format!("failed to populate created {reply_key}"))?;
+    let text_response =
+        run_with_docs_unified_access(ctx, &resource_key, DocsAccessAttempt::BatchUpdate(&options))
+            .await
+            .with_context(|| format!("failed to populate created {reply_key}"))?;
     let response = merge_batch_update_responses(create_response, text_response);
     write_json_line(
         out,
@@ -2938,35 +2674,22 @@ pub(super) async fn run_create_footnote_to<S: AccountStore>(
 }
 
 pub(super) async fn run_create_footnote_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: CreateFootnoteCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_create_footnote_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -3052,24 +2775,14 @@ pub(super) async fn run_insert_table_to<S: AccountStore>(
 }
 
 pub(super) async fn run_insert_table_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: InsertTableCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
     style_cache_dir: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_insert_table_change(&document_map, &command)?;
     let insert_index = change
         .location_index()
@@ -3081,45 +2794,32 @@ pub(super) async fn run_insert_table_unified_to<S: AccountStore>(
     let mut insert_output = Vec::new();
     if dry_run {
         apply_or_preview_docs_change_unified(
-            config,
-            store,
-            account_override,
+            ctx,
             command.document_id,
             change,
             true,
             command.json,
             out,
             documents_url,
-            state_path,
         )
         .await?;
     } else {
         apply_or_preview_docs_change_unified(
-            config,
-            store,
-            account_override,
+            ctx,
             command.document_id,
             change,
             false,
             command.json,
             &mut insert_output,
             documents_url,
-            state_path,
         )
         .await?;
     }
 
     if !dry_run {
         if let Some(data) = data {
-            let document_map = get_document_map_unified(
-                config,
-                store,
-                account_override,
-                document_id.clone(),
-                documents_url,
-                state_path,
-            )
-            .await?;
+            let document_map =
+                get_document_map_unified(ctx, document_id.clone(), documents_url).await?;
             let table_id = inserted_table_handle(&document_map, insert_index)?;
             let edit = prepare_edit_table_change(
                 &document_map,
@@ -3134,16 +2834,13 @@ pub(super) async fn run_insert_table_unified_to<S: AccountStore>(
                 },
             )?;
             apply_or_preview_docs_change_unified(
-                config,
-                store,
-                account_override,
+                ctx,
                 document_id.clone(),
                 edit,
                 false,
                 false,
                 &mut std::io::sink(),
                 documents_url,
-                state_path,
             )
             .await?;
         }
@@ -3152,16 +2849,8 @@ pub(super) async fn run_insert_table_unified_to<S: AccountStore>(
     }
 
     if !dry_run && !no_auto_style {
-        apply_table_header_auto_style_unified_to(
-            config,
-            store,
-            account_override,
-            &document_id,
-            documents_url,
-            state_path,
-            style_cache_dir,
-        )
-        .await;
+        apply_table_header_auto_style_unified_to(ctx, &document_id, documents_url, style_cache_dir)
+            .await;
     }
     Ok(())
 }
@@ -3217,12 +2906,9 @@ async fn apply_table_header_auto_style_to<S: AccountStore>(
 }
 
 async fn apply_table_header_auto_style_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     document_id: &str,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
     style_cache_dir: Option<&Path>,
 ) {
     let outcome: Result<()> = async {
@@ -3231,15 +2917,8 @@ async fn apply_table_header_auto_style_unified_to<S: AccountStore>(
         else {
             return Ok(());
         };
-        let document_map = get_document_map_unified(
-            config,
-            store,
-            account_override,
-            document_id.to_string(),
-            documents_url,
-            state_path,
-        )
-        .await?;
+        let document_map =
+            get_document_map_unified(ctx, document_id.to_string(), documents_url).await?;
         let Some(requests) = table_header_style_requests(&document_map, &table_style) else {
             return Ok(());
         };
@@ -3252,15 +2931,8 @@ async fn apply_table_header_auto_style_unified_to<S: AccountStore>(
             documents_url,
         );
         let resource_key = resource_key("docs", document_id);
-        run_with_docs_unified_access(
-            config,
-            store,
-            account_override,
-            &resource_key,
-            DocsAccessAttempt::BatchUpdate(&options),
-            state_path,
-        )
-        .await?;
+        run_with_docs_unified_access(ctx, &resource_key, DocsAccessAttempt::BatchUpdate(&options))
+            .await?;
         Ok(())
     }
     .await;
@@ -3292,35 +2964,22 @@ pub(super) async fn run_edit_table_to<S: AccountStore>(
 }
 
 pub(super) async fn run_edit_table_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: EditTableCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_edit_table_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -3347,35 +3006,22 @@ pub(super) async fn run_style_table_row_to<S: AccountStore>(
 }
 
 pub(super) async fn run_style_table_row_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: StyleTableRowCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_style_table_row_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -3402,35 +3048,22 @@ pub(super) async fn run_set_table_column_widths_to<S: AccountStore>(
 }
 
 pub(super) async fn run_set_table_column_widths_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: SetTableColumnWidthsCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_set_table_column_widths_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -3457,35 +3090,22 @@ pub(super) async fn run_pin_table_header_rows_to<S: AccountStore>(
 }
 
 pub(super) async fn run_pin_table_header_rows_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: PinTableHeaderRowsCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_pin_table_header_rows_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -3518,24 +3138,14 @@ pub(super) async fn run_apply_styles_to<S: AccountStore>(
 }
 
 pub(super) async fn run_apply_styles_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: ApplyStylesCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
     style_cache_dir: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let style_template = if command.no_auto_style {
         None
     } else {
@@ -3543,16 +3153,13 @@ pub(super) async fn run_apply_styles_unified_to<S: AccountStore>(
     };
     let change = prepare_apply_styles_change(&document_map, &command, style_template.as_ref())?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -3585,24 +3192,14 @@ pub(super) async fn run_apply_list_to<S: AccountStore>(
 }
 
 pub(super) async fn run_apply_list_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: ApplyListCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
     style_cache_dir: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let style_template = if command.no_auto_style {
         None
     } else {
@@ -3610,170 +3207,101 @@ pub(super) async fn run_apply_list_unified_to<S: AccountStore>(
     };
     let change = prepare_apply_list_change(&document_map, &command, style_template.as_ref())?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
 
 pub(super) async fn run_configure_page_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: ConfigurePageCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_configure_page_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
 
 pub(super) async fn run_update_named_style_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: UpdateNamedStyleCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_update_named_style_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
 
 pub(super) async fn run_copy_named_styles_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: CopyNamedStylesCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let source_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.source_document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
-    let target_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.target_document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let source_map =
+        get_document_map_unified(ctx, command.source_document_id.clone(), documents_url).await?;
+    let target_map =
+        get_document_map_unified(ctx, command.target_document_id.clone(), documents_url).await?;
     let change = prepare_copy_named_styles_change(&source_map, &target_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.target_document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
 
 pub(super) async fn run_copy_page_style_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: CopyPageStyleCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let source_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.source_document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
-    let target_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.target_document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let source_map =
+        get_document_map_unified(ctx, command.source_document_id.clone(), documents_url).await?;
+    let target_map =
+        get_document_map_unified(ctx, command.target_document_id.clone(), documents_url).await?;
     let change = prepare_copy_page_style_change(&source_map, &target_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.target_document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -3800,35 +3328,22 @@ pub(super) async fn run_create_named_range_to<S: AccountStore>(
 }
 
 pub(super) async fn run_create_named_range_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: CreateNamedRangeCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_create_named_range_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -3861,36 +3376,27 @@ pub(super) async fn run_create_comment_to<S: AccountStore>(
 }
 
 pub(super) async fn run_create_comment_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: CreateCommentCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let document_map = get_tab_document_map_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id.clone(),
         command.tab_id.as_deref(),
         documents_url,
-        state_path,
     )
     .await?;
     let change = prepare_create_comment_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -3917,35 +3423,22 @@ pub(super) async fn run_delete_named_range_to<S: AccountStore>(
 }
 
 pub(super) async fn run_delete_named_range_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: DeleteNamedRangeCommand,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
-        config,
-        store,
-        account_override,
-        command.document_id.clone(),
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let document_map =
+        get_document_map_unified(ctx, command.document_id.clone(), documents_url).await?;
     let change = prepare_delete_named_range_change(&document_map, &command)?;
     apply_or_preview_docs_change_unified(
-        config,
-        store,
-        account_override,
+        ctx,
         command.document_id,
         change,
         command.dry_run,
         command.json,
         out,
         documents_url,
-        state_path,
     )
     .await
 }
@@ -4205,16 +3698,12 @@ pub(super) async fn run_export_pdf_to<S: AccountStore>(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_export_pdf_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     document_id: String,
     output: PathBuf,
     out: &mut impl Write,
     drive_files_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let mut options =
         ExportGoogleFileOptions::new(&document_id, GoogleFileExportFormat::Pdf, &output);
@@ -4223,12 +3712,14 @@ pub(super) async fn run_export_pdf_unified_to<S: AccountStore>(
     }
     let target_resource_key = resource_key("docs", &document_id);
     let exported = UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         &target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, DownloadedFile, DriveError> {
-            Box::pin(export_pdf_as_account(config, store, &options, account))
+            Box::pin(export_pdf_as_account(
+                ctx.config, ctx.store, &options, account,
+            ))
         },
         is_drive_target_access_failure,
     )
@@ -4288,15 +3779,12 @@ pub(super) async fn run_get_to<S: AccountStore>(
 }
 
 pub(super) async fn run_get_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     document_id: String,
     fields: Option<String>,
     include_tabs_content: bool,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
     style_cache_dir: Option<&Path>,
 ) -> Result<()> {
     let options = get_document_options(
@@ -4306,16 +3794,10 @@ pub(super) async fn run_get_unified_to<S: AccountStore>(
         documents_url,
     );
     let resource_key = resource_key("docs", &document_id);
-    let document = run_with_docs_unified_access(
-        config,
-        store,
-        account_override,
-        &resource_key,
-        DocsAccessAttempt::Get(&options),
-        state_path,
-    )
-    .await
-    .context("failed to read Google Docs Document")?;
+    let document =
+        run_with_docs_unified_access(ctx, &resource_key, DocsAccessAttempt::Get(&options))
+            .await
+            .context("failed to read Google Docs Document")?;
 
     refresh_style_template_cache(&document_id, &document, style_cache_dir);
     write_json_line(out, &document, "failed to serialize Docs Document")
@@ -4344,29 +3826,20 @@ pub(super) async fn run_batch_update_to<S: AccountStore>(
 }
 
 pub(super) async fn run_batch_update_unified_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     document_id: String,
     requests: String,
     input: &mut impl Read,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let request_body = read_request_body(&requests, input)?;
     let options = batch_update_document_options(document_id.clone(), request_body, documents_url);
     let resource_key = resource_key("docs", &document_id);
-    let response = run_with_docs_unified_access(
-        config,
-        store,
-        account_override,
-        &resource_key,
-        DocsAccessAttempt::BatchUpdate(&options),
-        state_path,
-    )
-    .await
-    .context("failed to apply Google Docs Batch Update")?;
+    let response =
+        run_with_docs_unified_access(ctx, &resource_key, DocsAccessAttempt::BatchUpdate(&options))
+            .await
+            .context("failed to apply Google Docs Batch Update")?;
 
     write_json_line(
         out,
@@ -4381,42 +3854,30 @@ enum DocsAccessAttempt<'a> {
 }
 
 async fn run_with_docs_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     attempt: DocsAccessAttempt<'_>,
-    state_path: Option<&Path>,
 ) -> Result<serde_json::Value, DocsError> {
-    run_with_docs_unified_access_and_account(
-        config,
-        store,
-        account_override,
-        target_resource_key,
-        attempt,
-        state_path,
-    )
-    .await
-    .map(|(value, _account)| value)
+    run_with_docs_unified_access_and_account(ctx, target_resource_key, attempt)
+        .await
+        .map(|(value, _account)| value)
 }
 
 async fn run_with_docs_unified_access_and_account<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     attempt: DocsAccessAttempt<'_>,
-    state_path: Option<&Path>,
 ) -> Result<(serde_json::Value, String), DocsError> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, (serde_json::Value, String), DocsError> {
             Box::pin(async {
                 let value =
-                    run_docs_access_as_account(config, store, &attempt, account.clone()).await?;
+                    run_docs_access_as_account(ctx.config, ctx.store, &attempt, account.clone())
+                        .await?;
                 Ok((value, account))
             })
         },
@@ -4494,31 +3955,20 @@ async fn apply_or_preview_docs_change<S: AccountStore>(
 }
 
 async fn apply_or_preview_docs_change_unified<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     document_id: String,
     change: PreparedDocsChange,
     dry_run: bool,
     json: bool,
     out: &mut impl Write,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     if dry_run {
         write_docs_change_preview(out, &change, json)
     } else {
         let command_name = change.command_name().to_string();
-        let response = apply_docs_change_requests_unified(
-            config,
-            store,
-            account_override,
-            document_id,
-            change,
-            documents_url,
-            state_path,
-        )
-        .await?;
+        let response =
+            apply_docs_change_requests_unified(ctx, document_id, change, documents_url).await?;
         write_json_line(
             out,
             &response,
@@ -4554,13 +4004,10 @@ async fn apply_docs_change_requests<S: AccountStore>(
 }
 
 async fn apply_docs_change_requests_unified<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     document_id: String,
     change: PreparedDocsChange,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<serde_json::Value> {
     let resource_key = resource_key("docs", &document_id);
     let command_name = change.command_name().to_string();
@@ -4573,12 +4020,9 @@ async fn apply_docs_change_requests_unified<S: AccountStore>(
         let options =
             batch_update_document_options(document_id.clone(), request_body, documents_url);
         let response = run_with_docs_unified_access(
-            config,
-            store,
-            account_override,
+            ctx,
             &resource_key,
             DocsAccessAttempt::BatchUpdate(&options),
-            state_path,
         )
         .await
         .with_context(|| format!("failed to apply Google Docs {command_name}"))?;
@@ -4591,12 +4035,9 @@ async fn apply_docs_change_requests_unified<S: AccountStore>(
         let options =
             batch_update_document_options(document_id.clone(), request_body, documents_url);
         let response = run_with_docs_unified_access(
-            config,
-            store,
-            account_override,
+            ctx,
             &resource_key,
             DocsAccessAttempt::BatchUpdate(&options),
-            state_path,
         )
         .await
         .with_context(|| {
@@ -4649,66 +4090,33 @@ async fn get_document_with_tabs<S: AccountStore>(
 }
 
 async fn get_document_map_unified<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     document_id: String,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<DocumentMap> {
-    get_tab_document_map_unified(
-        config,
-        store,
-        account_override,
-        document_id,
-        None,
-        documents_url,
-        state_path,
-    )
-    .await
+    get_tab_document_map_unified(ctx, document_id, None, documents_url).await
 }
 
 async fn get_tab_document_map_unified<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     document_id: String,
     tab: Option<&str>,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<DocumentMap> {
-    let (document, _) = get_document_unified_with_account(
-        config,
-        store,
-        account_override,
-        document_id,
-        documents_url,
-        state_path,
-    )
-    .await?;
+    let (document, _) = get_document_unified_with_account(ctx, document_id, documents_url).await?;
     Ok(build_document_map(&scope_document_to_tab(&document, tab)?))
 }
 
 async fn get_document_unified_with_account<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     document_id: String,
     documents_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<(serde_json::Value, String)> {
     let options = get_document_options(document_id.clone(), None, true, documents_url);
     let resource_key = resource_key("docs", &document_id);
-    run_with_docs_unified_access_and_account(
-        config,
-        store,
-        account_override,
-        &resource_key,
-        DocsAccessAttempt::Get(&options),
-        state_path,
-    )
-    .await
-    .context("failed to read Google Docs Document")
+    run_with_docs_unified_access_and_account(ctx, &resource_key, DocsAccessAttempt::Get(&options))
+        .await
+        .context("failed to read Google Docs Document")
 }
 
 pub(super) fn content_selector(

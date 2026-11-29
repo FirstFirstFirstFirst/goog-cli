@@ -1,11 +1,10 @@
+use crate::commands::CommandContext;
 use std::io::Write;
-use std::path::Path;
 
 use anyhow::{Context, Result};
 use serde_json::Value;
 
 use crate::auth::account::AccountStore;
-use crate::auth::config::Config;
 use crate::cli::SheetsChartCommand;
 use crate::sheets::a1::{parse_a1_cell, parse_a1_range};
 use crate::sheets::chart::{
@@ -22,11 +21,8 @@ use super::{
 };
 
 pub(crate) struct SheetsChartTarget<'a, S: AccountStore> {
-    pub config: &'a Config,
-    pub store: &'a S,
-    pub account_override: Option<&'a str>,
+    pub ctx: CommandContext<'a, S>,
     pub spreadsheets_url: Option<&'a str>,
-    pub state_path: Option<&'a Path>,
 }
 
 pub(crate) async fn run_chart_unified_to<S: AccountStore>(
@@ -133,15 +129,9 @@ async fn read_chart_metadata<S: AccountStore>(
         Vec::new(),
         target.spreadsheets_url,
     );
-    run_spreadsheet_attempt(
-        target.config,
-        target.store,
-        target.account_override,
-        &SheetsOperation::GetSpreadsheet(&options),
-        target.state_path,
-    )
-    .await
-    .context("failed to read Google Sheets charts")
+    run_spreadsheet_attempt(&target.ctx, &SheetsOperation::GetSpreadsheet(&options))
+        .await
+        .context("failed to read Google Sheets charts")
 }
 
 async fn apply<S: AccountStore>(
@@ -152,11 +142,8 @@ async fn apply<S: AccountStore>(
     let options =
         batch_update_spreadsheet_options(spreadsheet_id, request_body, target.spreadsheets_url);
     Ok(run_spreadsheet_attempt(
-        target.config,
-        target.store,
-        target.account_override,
+        &target.ctx,
         &SheetsOperation::BatchUpdateSpreadsheet(&options),
-        target.state_path,
     )
     .await?)
 }

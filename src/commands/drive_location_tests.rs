@@ -1,3 +1,4 @@
+use crate::commands::CommandContext;
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -31,14 +32,11 @@ async fn run_info(server: &MockServer, json: bool) -> String {
     let mut out = Vec::new();
 
     run_info_unified_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         "folder-123".into(),
         json,
         &mut out,
         Some(&files_url),
-        Some(&state_path),
     )
     .await
     .unwrap();

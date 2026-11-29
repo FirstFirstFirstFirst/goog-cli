@@ -1,3 +1,4 @@
+use crate::commands::CommandContext;
 use chrono::{Duration, Utc};
 use url::Url;
 use wiremock::matchers::{body_json, header, method, path};
@@ -348,16 +349,13 @@ async fn run_get_unified_falls_back_on_target_access_failure_and_repairs_stale_m
     let spreadsheets_url = spreadsheets_url(&server);
 
     run_get_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "spreadsheet-123".into(),
         None,
         false,
         Vec::new(),
         &mut out,
         Some(&spreadsheets_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -402,16 +400,18 @@ async fn run_get_unified_does_not_fallback_for_explicit_account_but_maps_success
 
     let mut denied_out = Vec::new();
     let denied = run_get_unified_to(
-        &config,
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(
+            &config,
+            &store,
+            Some("alice@example.com"),
+            Some(&state_path),
+        ),
         "spreadsheet-123".into(),
         None,
         false,
         Vec::new(),
         &mut denied_out,
         Some(&spreadsheets_url),
-        Some(&state_path),
     )
     .await;
 
@@ -422,16 +422,13 @@ async fn run_get_unified_does_not_fallback_for_explicit_account_but_maps_success
 
     let mut mapped_out = Vec::new();
     run_get_unified_to(
-        &config,
-        &store,
-        Some("bob@example.com"),
+        &CommandContext::new(&config, &store, Some("bob@example.com"), Some(&state_path)),
         "spreadsheet-456".into(),
         None,
         false,
         Vec::new(),
         &mut mapped_out,
         Some(&spreadsheets_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1029,9 +1026,7 @@ async fn run_values_get_unified_uses_fallback_and_updates_mapping() {
     let spreadsheets_url = spreadsheets_url(&server);
 
     run_values_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         SheetsValuesCommand::Get {
             spreadsheet_id: "spreadsheet-123".into(),
             range: Some("Sheet1!A1:B2".into()),
@@ -1041,7 +1036,6 @@ async fn run_values_get_unified_uses_fallback_and_updates_mapping() {
         &mut input,
         &mut out,
         Some(&spreadsheets_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1150,9 +1144,7 @@ async fn run_values_write_commands_use_unified_mapping() {
     let mut update_input = std::io::Cursor::new(update_body.to_string());
     let mut update_out = Vec::new();
     run_values_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         SheetsValuesCommand::Update {
             spreadsheet_id: "spreadsheet-123".into(),
             range: Some("Sheet1!A1:B1".into()),
@@ -1162,7 +1154,6 @@ async fn run_values_write_commands_use_unified_mapping() {
         &mut update_input,
         &mut update_out,
         Some(&spreadsheets_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1170,14 +1161,11 @@ async fn run_values_write_commands_use_unified_mapping() {
     let mut batch_update_input = std::io::Cursor::new(batch_update_body.to_string());
     let mut batch_update_out = Vec::new();
     run_values_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         batch_update_values_command("-"),
         &mut batch_update_input,
         &mut batch_update_out,
         Some(&spreadsheets_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1185,9 +1173,7 @@ async fn run_values_write_commands_use_unified_mapping() {
     let mut append_input = std::io::Cursor::new(append_body.to_string());
     let mut append_out = Vec::new();
     run_values_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         SheetsValuesCommand::Append {
             spreadsheet_id: "spreadsheet-123".into(),
             range: "Sheet1!A:A".into(),
@@ -1198,7 +1184,6 @@ async fn run_values_write_commands_use_unified_mapping() {
         &mut append_input,
         &mut append_out,
         Some(&spreadsheets_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1206,9 +1191,7 @@ async fn run_values_write_commands_use_unified_mapping() {
     let mut clear_input = std::io::empty();
     let mut clear_out = Vec::new();
     run_values_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         SheetsValuesCommand::Clear {
             spreadsheet_id: "spreadsheet-123".into(),
             range: Some("Sheet1!A1:B1".into()),
@@ -1217,7 +1200,6 @@ async fn run_values_write_commands_use_unified_mapping() {
         &mut clear_input,
         &mut clear_out,
         Some(&spreadsheets_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1225,9 +1207,7 @@ async fn run_values_write_commands_use_unified_mapping() {
     let mut batch_clear_input = std::io::empty();
     let mut batch_clear_out = Vec::new();
     run_values_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         SheetsValuesCommand::Clear {
             spreadsheet_id: "spreadsheet-123".into(),
             range: None,
@@ -1236,7 +1216,6 @@ async fn run_values_write_commands_use_unified_mapping() {
         &mut batch_clear_input,
         &mut batch_clear_out,
         Some(&spreadsheets_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -8751,15 +8730,12 @@ async fn run_batch_update_unified_uses_fallback_and_mapping_for_structural_write
     let spreadsheets_url = spreadsheets_url(&server);
 
     run_batch_update_unified_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         "spreadsheet-123".into(),
         requests_path.to_string_lossy().into_owned(),
         &mut input,
         &mut out,
         Some(&spreadsheets_url),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -9175,11 +9151,8 @@ async fn run_chart(
     let mut out = Vec::new();
     charts::run_chart_unified_to(
         charts::SheetsChartTarget {
-            config: &config,
-            store: &store,
-            account_override: None,
+            ctx: CommandContext::new(&config, &store, None, Some(&state_path)),
             spreadsheets_url: Some(&spreadsheets_url),
-            state_path: Some(&state_path),
         },
         command,
         output_json_by_default,

@@ -28,6 +28,24 @@ fn help(args: &[&str]) -> String {
     err.to_string()
 }
 
+fn docs_style_command(command: Command) -> DocsStyleCommand {
+    match command {
+        Command::Docs {
+            command: DocsCommand::Style { command },
+        } => *command,
+        _ => panic!("unexpected parse result"),
+    }
+}
+
+fn calendar_events_command(command: Command) -> CalendarEventsCommand {
+    match command {
+        Command::Calendar {
+            command: CalendarCommand::Events { command },
+        } => *command,
+        _ => panic!("unexpected parse result"),
+    }
+}
+
 #[test]
 fn auth_setup_no_flags() {
     let cli = parse(&["auth", "setup"]).unwrap();
@@ -342,33 +360,27 @@ fn calendar_events_list_with_flags() {
         "--json",
     ])
     .unwrap();
-    match cli.command {
-        Command::Calendar {
-            command:
-                CalendarCommand::Events {
-                    command:
-                        CalendarEventsCommand::List {
-                            calendar_id,
-                            limit,
-                            all,
-                            time_min,
-                            time_max,
-                            time_zone,
-                            query,
-                            updated_min,
-                            sync_token,
-                            i_cal_uid,
-                            private_extended_property,
-                            shared_extended_property,
-                            event_type,
-                            max_attendees,
-                            single_events,
-                            show_deleted,
-                            show_hidden_invitations,
-                            order_by,
-                            json,
-                        },
-                },
+    match calendar_events_command(cli.command) {
+        CalendarEventsCommand::List {
+            calendar_id,
+            limit,
+            all,
+            time_min,
+            time_max,
+            time_zone,
+            query,
+            updated_min,
+            sync_token,
+            i_cal_uid,
+            private_extended_property,
+            shared_extended_property,
+            event_type,
+            max_attendees,
+            single_events,
+            show_deleted,
+            show_hidden_invitations,
+            order_by,
+            json,
         } => {
             assert_eq!(calendar_id, "primary");
             assert_eq!(limit, Some(25));
@@ -421,21 +433,15 @@ fn calendar_event_instances_with_flags() {
         "--json",
     ])
     .unwrap();
-    match cli.command {
-        Command::Calendar {
-            command:
-                CalendarCommand::Events {
-                    command:
-                        CalendarEventsCommand::Instances {
-                            calendar_id,
-                            event_id,
-                            limit,
-                            all,
-                            time_min,
-                            time_max,
-                            json,
-                        },
-                },
+    match calendar_events_command(cli.command) {
+        CalendarEventsCommand::Instances {
+            calendar_id,
+            event_id,
+            limit,
+            all,
+            time_min,
+            time_max,
+            json,
         } => {
             assert_eq!(calendar_id, "primary");
             assert_eq!(event_id, "recurring-event-123");
@@ -2238,37 +2244,33 @@ fn docs_new_high_level_editing_commands_parse() {
     assert_eq!(match_number, Some(2));
     assert_eq!(list_type, Some(DocsListType::Numbered));
 
-    let Command::Docs {
-        command:
-            DocsCommand::Style {
-                command:
-                    DocsStyleCommand::Apply {
-                        style_json,
-                        from_index,
-                        to_index,
-                        segment_id,
-                        link_heading_id,
-                        ..
-                    },
-            },
-    } = parse(&[
-        "docs",
-        "style",
-        "apply",
-        "document-123",
-        "--from-index",
-        "1",
-        "--to-index",
-        "9",
-        "--segment-id",
-        "header-123",
-        "--style-json",
-        r#"{"textStyle":{"underline":true}}"#,
-        "--link-heading-id",
-        "h.target-heading",
-    ])
-    .unwrap()
-    .command
+    let DocsStyleCommand::Apply {
+        style_json,
+        from_index,
+        to_index,
+        segment_id,
+        link_heading_id,
+        ..
+    } = docs_style_command(
+        parse(&[
+            "docs",
+            "style",
+            "apply",
+            "document-123",
+            "--from-index",
+            "1",
+            "--to-index",
+            "9",
+            "--segment-id",
+            "header-123",
+            "--style-json",
+            r#"{"textStyle":{"underline":true}}"#,
+            "--link-heading-id",
+            "h.target-heading",
+        ])
+        .unwrap()
+        .command,
+    )
     else {
         panic!("unexpected parse result");
     };
@@ -2445,29 +2447,25 @@ fn docs_new_high_level_editing_commands_parse() {
     assert!(dry_run);
     assert!(json);
 
-    let Command::Docs {
-        command:
-            DocsCommand::Style {
-                command:
-                    DocsStyleCommand::Apply {
-                        heading,
-                        no_cached_style,
-                        ..
-                    },
-            },
-    } = parse(&[
-        "docs",
-        "style",
-        "apply",
-        "document-123",
-        "--entry",
-        "2",
-        "--paragraph-style",
-        "HEADING_2",
-        "--no-cached-style",
-    ])
-    .unwrap()
-    .command
+    let DocsStyleCommand::Apply {
+        heading,
+        no_cached_style,
+        ..
+    } = docs_style_command(
+        parse(&[
+            "docs",
+            "style",
+            "apply",
+            "document-123",
+            "--entry",
+            "2",
+            "--paragraph-style",
+            "HEADING_2",
+            "--no-cached-style",
+        ])
+        .unwrap()
+        .command,
+    )
     else {
         panic!("unexpected parse result");
     };
@@ -2557,24 +2555,20 @@ fn docs_table_border_color_and_width_must_be_provided_together() {
 
 #[test]
 fn docs_apply_styles_uses_paragraph_style_flag() {
-    let Command::Docs {
-        command:
-            DocsCommand::Style {
-                command: DocsStyleCommand::Apply { heading, entry, .. },
-            },
-    } = parse(&[
-        "docs",
-        "style",
-        "apply",
-        "document-123",
-        "--entry",
-        "2",
-        "--paragraph-style",
-        "HEADING_1",
-    ])
-    .unwrap()
-    .command
-    else {
+    let DocsStyleCommand::Apply { heading, entry, .. } = docs_style_command(
+        parse(&[
+            "docs",
+            "style",
+            "apply",
+            "document-123",
+            "--entry",
+            "2",
+            "--paragraph-style",
+            "HEADING_1",
+        ])
+        .unwrap()
+        .command,
+    ) else {
         panic!("unexpected parse result");
     };
 
@@ -2595,26 +2589,22 @@ fn docs_apply_styles_uses_paragraph_style_flag() {
 
 #[test]
 fn docs_apply_styles_accepts_font_family() {
-    let Command::Docs {
-        command:
-            DocsCommand::Style {
-                command:
-                    DocsStyleCommand::Apply {
-                        font_family, text, ..
-                    },
-            },
-    } = parse(&[
-        "docs",
-        "style",
-        "apply",
-        "document-123",
-        "--text",
-        "Customer report",
-        "--font-family",
-        "Bai Jamjuree",
-    ])
-    .unwrap()
-    .command
+    let DocsStyleCommand::Apply {
+        font_family, text, ..
+    } = docs_style_command(
+        parse(&[
+            "docs",
+            "style",
+            "apply",
+            "document-123",
+            "--text",
+            "Customer report",
+            "--font-family",
+            "Bai Jamjuree",
+        ])
+        .unwrap()
+        .command,
+    )
     else {
         panic!("unexpected parse result");
     };
@@ -2625,37 +2615,33 @@ fn docs_apply_styles_accepts_font_family() {
 
 #[test]
 fn docs_named_style_accepts_native_style_payload_and_safety_options() {
-    let Command::Docs {
-        command:
-            DocsCommand::Style {
-                command:
-                    DocsStyleCommand::Named {
-                        document_id,
-                        named_style,
-                        style_json,
-                        tab_id,
-                        dry_run,
-                        json,
-                        required_revision_id,
-                    },
-            },
-    } = parse(&[
-        "docs",
-        "style",
-        "named",
-        "https://docs.google.com/document/d/document-123/edit",
-        "HEADING_1",
-        "--style-json",
-        r#"{"textStyle":{"bold":true}}"#,
-        "--tab-id",
-        "t.0",
-        "--dry-run",
-        "--json",
-        "--required-revision-id",
-        "rev-123",
-    ])
-    .unwrap()
-    .command
+    let DocsStyleCommand::Named {
+        document_id,
+        named_style,
+        style_json,
+        tab_id,
+        dry_run,
+        json,
+        required_revision_id,
+    } = docs_style_command(
+        parse(&[
+            "docs",
+            "style",
+            "named",
+            "https://docs.google.com/document/d/document-123/edit",
+            "HEADING_1",
+            "--style-json",
+            r#"{"textStyle":{"bold":true}}"#,
+            "--tab-id",
+            "t.0",
+            "--dry-run",
+            "--json",
+            "--required-revision-id",
+            "rev-123",
+        ])
+        .unwrap()
+        .command,
+    )
     else {
         panic!("unexpected parse result");
     };
@@ -2674,37 +2660,33 @@ fn docs_named_style_accepts_native_style_payload_and_safety_options() {
 
 #[test]
 fn docs_copy_named_styles_accepts_source_target_tabs_and_safety_options() {
-    let Command::Docs {
-        command:
-            DocsCommand::Style {
-                command:
-                    DocsStyleCommand::CopyNamed {
-                        source_document_id,
-                        target_document_id,
-                        source_tab_id,
-                        target_tab_id,
-                        dry_run,
-                        json,
-                        required_revision_id,
-                    },
-            },
-    } = parse(&[
-        "docs",
-        "style",
-        "copy-named",
-        "source-document",
-        "target-document",
-        "--source-tab-id",
-        "source-tab",
-        "--target-tab-id",
-        "target-tab",
-        "--dry-run",
-        "--json",
-        "--required-revision-id",
-        "target-revision",
-    ])
-    .unwrap()
-    .command
+    let DocsStyleCommand::CopyNamed {
+        source_document_id,
+        target_document_id,
+        source_tab_id,
+        target_tab_id,
+        dry_run,
+        json,
+        required_revision_id,
+    } = docs_style_command(
+        parse(&[
+            "docs",
+            "style",
+            "copy-named",
+            "source-document",
+            "target-document",
+            "--source-tab-id",
+            "source-tab",
+            "--target-tab-id",
+            "target-tab",
+            "--dry-run",
+            "--json",
+            "--required-revision-id",
+            "target-revision",
+        ])
+        .unwrap()
+        .command,
+    )
     else {
         panic!("unexpected parse result");
     };
@@ -2720,25 +2702,21 @@ fn docs_copy_named_styles_accepts_source_target_tabs_and_safety_options() {
 
 #[test]
 fn docs_apply_styles_accepts_underline() {
-    let Command::Docs {
-        command:
-            DocsCommand::Style {
-                command:
-                    DocsStyleCommand::Apply {
-                        underline, text, ..
-                    },
-            },
-    } = parse(&[
-        "docs",
-        "style",
-        "apply",
-        "document-123",
-        "--text",
-        "Expected result:",
-        "--underline",
-    ])
-    .unwrap()
-    .command
+    let DocsStyleCommand::Apply {
+        underline, text, ..
+    } = docs_style_command(
+        parse(&[
+            "docs",
+            "style",
+            "apply",
+            "document-123",
+            "--text",
+            "Expected result:",
+            "--underline",
+        ])
+        .unwrap()
+        .command,
+    )
     else {
         panic!("unexpected parse result");
     };
@@ -2749,26 +2727,22 @@ fn docs_apply_styles_accepts_underline() {
 
 #[test]
 fn docs_apply_styles_accepts_paragraph_alignment() {
-    let Command::Docs {
-        command:
-            DocsCommand::Style {
-                command:
-                    DocsStyleCommand::Apply {
-                        alignment, text, ..
-                    },
-            },
-    } = parse(&[
-        "docs",
-        "style",
-        "apply",
-        "document-123",
-        "--text",
-        "Executive summary",
-        "--alignment",
-        "justified",
-    ])
-    .unwrap()
-    .command
+    let DocsStyleCommand::Apply {
+        alignment, text, ..
+    } = docs_style_command(
+        parse(&[
+            "docs",
+            "style",
+            "apply",
+            "document-123",
+            "--text",
+            "Executive summary",
+            "--alignment",
+            "justified",
+        ])
+        .unwrap()
+        .command,
+    )
     else {
         panic!("unexpected parse result");
     };
@@ -2779,57 +2753,53 @@ fn docs_apply_styles_accepts_paragraph_alignment() {
 
 #[test]
 fn docs_apply_styles_accepts_paragraph_layout() {
-    let Command::Docs {
-        command:
-            DocsCommand::Style {
-                command:
-                    DocsStyleCommand::Apply {
-                        space_above,
-                        space_below,
-                        line_spacing,
-                        spacing_mode,
-                        direction,
-                        indent_start,
-                        indent_end,
-                        indent_first_line,
-                        keep_with_next,
-                        keep_lines_together,
-                        avoid_widow_and_orphan,
-                        page_break_before,
-                        text,
-                        ..
-                    },
-            },
-    } = parse(&[
-        "docs",
-        "style",
-        "apply",
-        "document-123",
-        "--text",
-        "Executive summary",
-        "--space-above",
-        "6",
-        "--space-below",
-        "10",
-        "--line-spacing",
-        "115",
-        "--spacing-mode",
-        "never-collapse",
-        "--direction",
-        "left-to-right",
-        "--indent-start",
-        "36",
-        "--indent-end",
-        "12",
-        "--indent-first-line",
-        "18",
-        "--keep-with-next",
-        "--keep-lines-together",
-        "--avoid-widow-and-orphan",
-        "--page-break-before",
-    ])
-    .unwrap()
-    .command
+    let DocsStyleCommand::Apply {
+        space_above,
+        space_below,
+        line_spacing,
+        spacing_mode,
+        direction,
+        indent_start,
+        indent_end,
+        indent_first_line,
+        keep_with_next,
+        keep_lines_together,
+        avoid_widow_and_orphan,
+        page_break_before,
+        text,
+        ..
+    } = docs_style_command(
+        parse(&[
+            "docs",
+            "style",
+            "apply",
+            "document-123",
+            "--text",
+            "Executive summary",
+            "--space-above",
+            "6",
+            "--space-below",
+            "10",
+            "--line-spacing",
+            "115",
+            "--spacing-mode",
+            "never-collapse",
+            "--direction",
+            "left-to-right",
+            "--indent-start",
+            "36",
+            "--indent-end",
+            "12",
+            "--indent-first-line",
+            "18",
+            "--keep-with-next",
+            "--keep-lines-together",
+            "--avoid-widow-and-orphan",
+            "--page-break-before",
+        ])
+        .unwrap()
+        .command,
+    )
     else {
         panic!("unexpected parse result");
     };
@@ -2901,13 +2871,8 @@ fn docs_style_template_bypass_help_uses_distinct_flags() {
 fn docs_style_template_parse() {
     let cli = parse(&["docs", "style", "template", "document-123", "--json"]).unwrap();
 
-    match cli.command {
-        Command::Docs {
-            command:
-                DocsCommand::Style {
-                    command: DocsStyleCommand::Template { document_id, json },
-                },
-        } => {
+    match docs_style_command(cli.command) {
+        DocsStyleCommand::Template { document_id, json } => {
             assert_eq!(document_id, "document-123");
             assert!(json);
         }
@@ -2935,22 +2900,16 @@ fn docs_style_page_parse() {
     ])
     .unwrap();
 
-    let Command::Docs {
-        command:
-            DocsCommand::Style {
-                command:
-                    DocsStyleCommand::Page {
-                        document_id,
-                        page_width,
-                        page_height,
-                        margin_top,
-                        margin_header,
-                        dry_run,
-                        json,
-                        ..
-                    },
-            },
-    } = cli.command
+    let DocsStyleCommand::Page {
+        document_id,
+        page_width,
+        page_height,
+        margin_top,
+        margin_header,
+        dry_run,
+        json,
+        ..
+    } = docs_style_command(cli.command)
     else {
         panic!("unexpected parse result");
     };
@@ -2992,21 +2951,15 @@ fn docs_copy_page_style_accepts_source_target_tabs_and_safety_options() {
     ])
     .unwrap();
 
-    let Command::Docs {
-        command:
-            DocsCommand::Style {
-                command:
-                    DocsStyleCommand::CopyPage {
-                        source_document_id,
-                        target_document_id,
-                        source_tab_id,
-                        target_tab_id,
-                        required_revision_id,
-                        dry_run,
-                        json,
-                    },
-            },
-    } = cli.command
+    let DocsStyleCommand::CopyPage {
+        source_document_id,
+        target_document_id,
+        source_tab_id,
+        target_tab_id,
+        required_revision_id,
+        dry_run,
+        json,
+    } = docs_style_command(cli.command)
     else {
         panic!("unexpected parse result");
     };
@@ -5753,15 +5706,9 @@ fn calendar_event_create_with_json_body_path() {
         "event.json",
     ])
     .unwrap();
-    match cli.command {
-        Command::Calendar {
-            command:
-                CalendarCommand::Events {
-                    command:
-                        CalendarEventsCommand::Create {
-                            calendar_id, event, ..
-                        },
-                },
+    match calendar_events_command(cli.command) {
+        CalendarEventsCommand::Create {
+            calendar_id, event, ..
         } => {
             assert_eq!(calendar_id, "primary");
             assert_eq!(event.as_deref(), Some("event.json"));
@@ -5781,17 +5728,11 @@ fn calendar_event_get_with_json_flag() {
         "--json",
     ])
     .unwrap();
-    match cli.command {
-        Command::Calendar {
-            command:
-                CalendarCommand::Events {
-                    command:
-                        CalendarEventsCommand::Get {
-                            calendar_id,
-                            event_id,
-                            json,
-                        },
-                },
+    match calendar_events_command(cli.command) {
+        CalendarEventsCommand::Get {
+            calendar_id,
+            event_id,
+            json,
         } => {
             assert_eq!(calendar_id, "primary");
             assert_eq!(event_id, "event-123");
@@ -5837,30 +5778,24 @@ fn calendar_event_create_with_flags() {
         "all",
     ])
     .unwrap();
-    match cli.command {
-        Command::Calendar {
-            command:
-                CalendarCommand::Events {
-                    command:
-                        CalendarEventsCommand::Create {
-                            calendar_id,
-                            event,
-                            summary,
-                            start,
-                            end,
-                            time_zone,
-                            location,
-                            color_id,
-                            attendee,
-                            recurrence,
-                            reminder,
-                            no_reminders,
-                            google_meet,
-                            meet_request_id,
-                            send_updates,
-                            ..
-                        },
-                },
+    match calendar_events_command(cli.command) {
+        CalendarEventsCommand::Create {
+            calendar_id,
+            event,
+            summary,
+            start,
+            end,
+            time_zone,
+            location,
+            color_id,
+            attendee,
+            recurrence,
+            reminder,
+            no_reminders,
+            google_meet,
+            meet_request_id,
+            send_updates,
+            ..
         } => {
             assert_eq!(calendar_id, "primary");
             assert_eq!(event, None);
@@ -5950,24 +5885,18 @@ fn calendar_event_import_with_flags() {
         "popup:10",
     ])
     .unwrap();
-    match cli.command {
-        Command::Calendar {
-            command:
-                CalendarCommand::Events {
-                    command:
-                        CalendarEventsCommand::Import {
-                            calendar_id,
-                            event,
-                            summary,
-                            start,
-                            end,
-                            time_zone,
-                            attendee,
-                            recurrence,
-                            reminder,
-                            ..
-                        },
-                },
+    match calendar_events_command(cli.command) {
+        CalendarEventsCommand::Import {
+            calendar_id,
+            event,
+            summary,
+            start,
+            end,
+            time_zone,
+            attendee,
+            recurrence,
+            reminder,
+            ..
         } => {
             assert_eq!(calendar_id, "primary");
             assert_eq!(event, None);
@@ -6029,28 +5958,22 @@ fn calendar_event_update_with_flags() {
         "external-only",
     ])
     .unwrap();
-    match cli.command {
-        Command::Calendar {
-            command:
-                CalendarCommand::Events {
-                    command:
-                        CalendarEventsCommand::Update {
-                            calendar_id,
-                            event_id,
-                            event,
-                            summary,
-                            start,
-                            end,
-                            time_zone,
-                            location,
-                            color_id,
-                            attendee,
-                            recurrence,
-                            no_reminders,
-                            send_updates,
-                            ..
-                        },
-                },
+    match calendar_events_command(cli.command) {
+        CalendarEventsCommand::Update {
+            calendar_id,
+            event_id,
+            event,
+            summary,
+            start,
+            end,
+            time_zone,
+            location,
+            color_id,
+            attendee,
+            recurrence,
+            no_reminders,
+            send_updates,
+            ..
         } => {
             assert_eq!(calendar_id, "primary");
             assert_eq!(event_id, "event-123");
@@ -6113,24 +6036,18 @@ fn calendar_event_patch_with_flags() {
         "none",
     ])
     .unwrap();
-    match cli.command {
-        Command::Calendar {
-            command:
-                CalendarCommand::Events {
-                    command:
-                        CalendarEventsCommand::Patch {
-                            calendar_id,
-                            event_id,
-                            event,
-                            summary,
-                            location,
-                            color_id,
-                            recurrence,
-                            reminder,
-                            send_updates,
-                            ..
-                        },
-                },
+    match calendar_events_command(cli.command) {
+        CalendarEventsCommand::Patch {
+            calendar_id,
+            event_id,
+            event,
+            summary,
+            location,
+            color_id,
+            recurrence,
+            reminder,
+            send_updates,
+            ..
         } => {
             assert_eq!(calendar_id, "primary");
             assert_eq!(event_id, "event-123");
@@ -6176,17 +6093,11 @@ fn calendar_event_move_with_destination() {
         "team@example.com",
     ])
     .unwrap();
-    match cli.command {
-        Command::Calendar {
-            command:
-                CalendarCommand::Events {
-                    command:
-                        CalendarEventsCommand::Move {
-                            source_calendar_id,
-                            event_id,
-                            destination,
-                        },
-                },
+    match calendar_events_command(cli.command) {
+        CalendarEventsCommand::Move {
+            source_calendar_id,
+            event_id,
+            destination,
         } => {
             assert_eq!(source_calendar_id, "primary");
             assert_eq!(event_id, "event-123");
@@ -6208,17 +6119,11 @@ fn calendar_event_quick_add_with_text_and_send_updates() {
         "external-only",
     ])
     .unwrap();
-    match cli.command {
-        Command::Calendar {
-            command:
-                CalendarCommand::Events {
-                    command:
-                        CalendarEventsCommand::QuickAdd {
-                            calendar_id,
-                            text,
-                            send_updates,
-                        },
-                },
+    match calendar_events_command(cli.command) {
+        CalendarEventsCommand::QuickAdd {
+            calendar_id,
+            text,
+            send_updates,
         } => {
             assert_eq!(calendar_id, "primary");
             assert_eq!(text, "Lunch with Sam tomorrow at noon");
@@ -6243,17 +6148,11 @@ fn calendar_event_delete_with_send_updates() {
         "all",
     ])
     .unwrap();
-    match cli.command {
-        Command::Calendar {
-            command:
-                CalendarCommand::Events {
-                    command:
-                        CalendarEventsCommand::Delete {
-                            calendar_id,
-                            event_id,
-                            send_updates,
-                        },
-                },
+    match calendar_events_command(cli.command) {
+        CalendarEventsCommand::Delete {
+            calendar_id,
+            event_id,
+            send_updates,
         } => {
             assert_eq!(calendar_id, "primary");
             assert_eq!(event_id, "event-123");

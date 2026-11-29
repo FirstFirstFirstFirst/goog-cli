@@ -1,6 +1,6 @@
+use super::CommandContext;
 use std::future::Future;
 use std::io::{Read, Write};
-use std::path::Path;
 
 use anyhow::{Context, Result};
 
@@ -39,31 +39,24 @@ pub fn run<S: AccountStore>(
     account_override: Option<&str>,
     output_json_by_default: bool,
 ) -> Result<()> {
+    let ctx = &CommandContext::new(config, store, account_override, None);
     match cmd {
         CalendarCommand::Calendars { command } => run_with_runtime(run_calendars_command_to(
-            config,
-            store,
-            account_override,
+            ctx,
             command,
             output_json_by_default,
             &mut std::io::stdout(),
-            None,
             None,
         )),
         CalendarCommand::Acl { command } => run_with_runtime(run_acl_command_to(
-            config,
-            store,
-            account_override,
+            ctx,
             command,
             output_json_by_default,
             &mut std::io::stdout(),
             None,
-            None,
         )),
         CalendarCommand::Colors { command } => run_with_runtime(run_colors_command_to(
-            config,
-            store,
-            account_override,
+            ctx,
             command,
             output_json_by_default,
             &mut std::io::stdout(),
@@ -72,14 +65,11 @@ pub fn run<S: AccountStore>(
         CalendarCommand::Events { command } => {
             let mut stdin = std::io::stdin();
             run_with_runtime(run_events_command_to(
-                config,
-                store,
-                account_override,
-                command,
+                ctx,
+                *command,
                 &mut stdin,
                 output_json_by_default,
                 &mut std::io::stdout(),
-                None,
                 None,
             ))
         }
@@ -92,9 +82,7 @@ pub fn run<S: AccountStore>(
             calendar_expansion_max,
             json,
         } => run_with_runtime(run_freebusy_command_to(
-            config,
-            store,
-            account_override,
+            ctx,
             FreeBusyCommand {
                 time_min,
                 time_max,
@@ -106,7 +94,6 @@ pub fn run<S: AccountStore>(
             },
             output_json_by_default,
             &mut std::io::stdout(),
-            None,
             None,
         )),
     }
@@ -128,9 +115,7 @@ fn run_with_runtime(future: impl Future<Output = Result<()>>) -> Result<()> {
 }
 
 pub(super) async fn run_colors_command_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: CalendarColorsCommand,
     output_json_by_default: bool,
     out: &mut impl Write,
@@ -140,7 +125,8 @@ pub(super) async fn run_colors_command_to<S: AccountStore>(
         CalendarColorsCommand::Get { json } => {
             let json = json || output_json_by_default;
             let options = get_colors_options(base_url);
-            let client = AuthClient::from_config(config.clone(), store, account_override)?;
+            let client =
+                AuthClient::from_config(ctx.config.clone(), ctx.store, ctx.account_override)?;
             let colors = get_colors(&client, &options)
                 .await
                 .context("failed to read Google Calendar colors")?;
@@ -154,19 +140,17 @@ pub(super) async fn run_colors_command_to<S: AccountStore>(
 }
 
 pub(super) async fn run_calendars_command_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: CalendarCalendarsCommand,
     output_json_by_default: bool,
     out: &mut impl Write,
     base_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     match command {
         CalendarCalendarsCommand::List { limit, all, json } => {
             let json = json || output_json_by_default;
-            let client = AuthClient::from_config(config.clone(), store, account_override)?;
+            let client =
+                AuthClient::from_config(ctx.config.clone(), ctx.store, ctx.account_override)?;
             let calendars = collect_calendars(&client, limit, all, base_url)
                 .await
                 .context("failed to list Google Calendars")?;
@@ -180,12 +164,9 @@ pub(super) async fn run_calendars_command_to<S: AccountStore>(
             let options = calendar_get_options(calendar_id.clone(), base_url);
             let target_resource_key = resource_key("calendar", &calendar_id);
             let calendar = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::GetCalendar(&options),
-                state_path,
             )
             .await
             .context("failed to read Google Calendar")?;
@@ -201,7 +182,8 @@ pub(super) async fn run_calendars_command_to<S: AccountStore>(
                 build_calendar_request_body(summary, description, location, time_zone),
                 base_url,
             );
-            let client = AuthClient::from_config(config.clone(), store, account_override)?;
+            let client =
+                AuthClient::from_config(ctx.config.clone(), ctx.store, ctx.account_override)?;
             let calendar = insert_calendar(&client, &options)
                 .await
                 .context("failed to create Google Calendar")?;
@@ -221,12 +203,9 @@ pub(super) async fn run_calendars_command_to<S: AccountStore>(
             );
             let target_resource_key = resource_key("calendar", &calendar_id);
             let calendar = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::UpdateCalendar(&options),
-                state_path,
             )
             .await
             .context("failed to update Google Calendar")?;
@@ -246,12 +225,9 @@ pub(super) async fn run_calendars_command_to<S: AccountStore>(
             );
             let target_resource_key = resource_key("calendar", &calendar_id);
             let calendar = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::PatchCalendar(&options),
-                state_path,
             )
             .await
             .context("failed to patch Google Calendar")?;
@@ -260,16 +236,9 @@ pub(super) async fn run_calendars_command_to<S: AccountStore>(
         CalendarCalendarsCommand::Delete { calendar_id } => {
             let options = delete_calendar_options(calendar_id.clone(), base_url);
             let target_resource_key = resource_key("calendar", &calendar_id);
-            run_with_calendar_delete_calendar_access(
-                config,
-                store,
-                account_override,
-                &target_resource_key,
-                &options,
-                state_path,
-            )
-            .await
-            .context("failed to delete Google Calendar")?;
+            run_with_calendar_delete_calendar_access(ctx, &target_resource_key, &options)
+                .await
+                .context("failed to delete Google Calendar")?;
             writeln!(out, "deleted\t{calendar_id}").context("failed to write output")
         }
         CalendarCalendarsCommand::ListEntry { command } => match command {
@@ -296,12 +265,9 @@ pub(super) async fn run_calendars_command_to<S: AccountStore>(
                 );
                 let target_resource_key = resource_key("calendar-list", &calendar_id);
                 let entry = run_with_calendar_unified_access(
-                    config,
-                    store,
-                    account_override,
+                    ctx,
                     &target_resource_key,
                     CalendarAccessAttempt::InsertCalendarListEntry(&options),
-                    state_path,
                 )
                 .await
                 .context("failed to add Google Calendar list entry")?;
@@ -316,12 +282,9 @@ pub(super) async fn run_calendars_command_to<S: AccountStore>(
                 let options = calendar_list_entry_get_options(calendar_id.clone(), base_url);
                 let target_resource_key = resource_key("calendar-list", &calendar_id);
                 let entry = run_with_calendar_unified_access(
-                    config,
-                    store,
-                    account_override,
+                    ctx,
                     &target_resource_key,
                     CalendarAccessAttempt::GetCalendarListEntry(&options),
-                    state_path,
                 )
                 .await
                 .context("failed to read Google Calendar list entry")?;
@@ -357,12 +320,9 @@ pub(super) async fn run_calendars_command_to<S: AccountStore>(
                 );
                 let target_resource_key = resource_key("calendar-list", &calendar_id);
                 let entry = run_with_calendar_unified_access(
-                    config,
-                    store,
-                    account_override,
+                    ctx,
                     &target_resource_key,
                     CalendarAccessAttempt::UpdateCalendarListEntry(&options),
-                    state_path,
                 )
                 .await
                 .context("failed to update Google Calendar list entry")?;
@@ -376,12 +336,9 @@ pub(super) async fn run_calendars_command_to<S: AccountStore>(
                 let options = delete_calendar_list_entry_options(calendar_id.clone(), base_url);
                 let target_resource_key = resource_key("calendar-list", &calendar_id);
                 run_with_calendar_delete_calendar_list_entry_access(
-                    config,
-                    store,
-                    account_override,
+                    ctx,
                     &target_resource_key,
                     &options,
-                    state_path,
                 )
                 .await
                 .context("failed to delete Google Calendar list entry")?;
@@ -412,12 +369,9 @@ pub(super) async fn run_calendars_command_to<S: AccountStore>(
                 );
                 let target_resource_key = resource_key("calendar-list", &calendar_id);
                 let entry = run_with_calendar_unified_access(
-                    config,
-                    store,
-                    account_override,
+                    ctx,
                     &target_resource_key,
                     CalendarAccessAttempt::PatchCalendarListEntry(&options),
-                    state_path,
                 )
                 .await
                 .context("failed to patch Google Calendar list entry")?;
@@ -432,14 +386,11 @@ pub(super) async fn run_calendars_command_to<S: AccountStore>(
 }
 
 pub(super) async fn run_acl_command_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: CalendarAclCommand,
     output_json_by_default: bool,
     out: &mut impl Write,
     base_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     match command {
         CalendarAclCommand::Add {
@@ -455,12 +406,9 @@ pub(super) async fn run_acl_command_to<S: AccountStore>(
             let body = acl_rule_body(scope, value, role)?;
             let options = insert_acl_options(calendar_id, body, no_send_notifications, base_url);
             let rule = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::InsertAcl(&options),
-                state_path,
             )
             .await
             .context("failed to add Google Calendar ACL rule")?;
@@ -478,19 +426,9 @@ pub(super) async fn run_acl_command_to<S: AccountStore>(
         } => {
             let json = json || output_json_by_default;
             let target_resource_key = resource_key("calendar-acl", &calendar_id);
-            let rules = collect_acl(
-                config,
-                store,
-                account_override,
-                &target_resource_key,
-                calendar_id,
-                limit,
-                all,
-                base_url,
-                state_path,
-            )
-            .await
-            .context("failed to list Google Calendar ACL rules")?;
+            let rules = collect_acl(ctx, &target_resource_key, calendar_id, limit, all, base_url)
+                .await
+                .context("failed to list Google Calendar ACL rules")?;
             if json {
                 write_ndjson(out, &rules)
             } else {
@@ -506,12 +444,9 @@ pub(super) async fn run_acl_command_to<S: AccountStore>(
             let target_resource_key = resource_key("calendar-acl", &calendar_id);
             let options = get_acl_options(calendar_id, rule_id, base_url);
             let rule = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::GetAcl(&options),
-                state_path,
             )
             .await
             .context("failed to get Google Calendar ACL rule")?;
@@ -527,16 +462,9 @@ pub(super) async fn run_acl_command_to<S: AccountStore>(
         } => {
             let options = delete_acl_options(calendar_id.clone(), rule_id.clone(), base_url);
             let target_resource_key = resource_key("calendar-acl", &calendar_id);
-            run_with_calendar_delete_acl_access(
-                config,
-                store,
-                account_override,
-                &target_resource_key,
-                &options,
-                state_path,
-            )
-            .await
-            .context("failed to delete Google Calendar ACL rule")?;
+            run_with_calendar_delete_acl_access(ctx, &target_resource_key, &options)
+                .await
+                .context("failed to delete Google Calendar ACL rule")?;
             writeln!(out, "deleted\t{calendar_id}\t{rule_id}").context("failed to write output")
         }
         CalendarAclCommand::Patch {
@@ -554,12 +482,9 @@ pub(super) async fn run_acl_command_to<S: AccountStore>(
                 base_url,
             );
             let rule = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::PatchAcl(&options),
-                state_path,
             )
             .await
             .context("failed to patch Google Calendar ACL rule")?;
@@ -582,12 +507,9 @@ pub(super) async fn run_acl_command_to<S: AccountStore>(
             let body = acl_rule_body(scope, value, role)?;
             let options = update_acl_options(calendar_id, rule_id, body, base_url);
             let rule = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::UpdateAcl(&options),
-                state_path,
             )
             .await
             .context("failed to update Google Calendar ACL rule")?;
@@ -600,17 +522,13 @@ pub(super) async fn run_acl_command_to<S: AccountStore>(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_events_command_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: CalendarEventsCommand,
     input: &mut impl Read,
     output_json_by_default: bool,
     out: &mut impl Write,
     base_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     match command {
         CalendarEventsCommand::List {
@@ -641,42 +559,33 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
             let options = list_events_options(
                 calendar_id.clone(),
                 requested_result_count(limit, all).unwrap_or(DEFAULT_LIST_LIMIT),
-                time_min,
-                time_max,
-                time_zone,
-                query,
-                updated_min,
-                sync_token,
-                i_cal_uid,
-                private_extended_property,
-                shared_extended_property,
-                event_type
-                    .into_iter()
-                    .map(CalendarEventType::api_value)
-                    .map(str::to_string)
-                    .collect(),
-                max_attendees,
-                single_events,
-                show_deleted,
-                show_hidden_invitations,
-                order_by,
-                None,
+                EventsListFilter {
+                    time_min,
+                    time_max,
+                    time_zone,
+                    query,
+                    updated_min,
+                    sync_token,
+                    i_cal_uid,
+                    private_extended_properties: private_extended_property,
+                    shared_extended_properties: shared_extended_property,
+                    event_types: event_type
+                        .into_iter()
+                        .map(CalendarEventType::api_value)
+                        .map(str::to_string)
+                        .collect(),
+                    max_attendees,
+                    single_events,
+                    show_deleted,
+                    show_hidden_invitations,
+                    order_by,
+                },
                 base_url,
             );
             let target_resource_key = resource_key("calendar", &calendar_id);
-            let events = collect_events_unified(
-                config,
-                store,
-                account_override,
-                &target_resource_key,
-                options,
-                limit,
-                all,
-                base_url,
-                state_path,
-            )
-            .await
-            .context("failed to list Google Calendar events")?;
+            let events = collect_events_unified(ctx, &target_resource_key, options, limit, all)
+                .await
+                .context("failed to list Google Calendar events")?;
             if json {
                 write_ndjson(out, &events)
             } else {
@@ -692,12 +601,9 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
             let options = get_event_options(calendar_id.clone(), event_id.clone(), base_url);
             let target_resource_key = calendar_event_resource_key(&calendar_id, &event_id);
             let event = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::GetEvent(&options),
-                state_path,
             )
             .await
             .context("failed to read Google Calendar event")?;
@@ -728,15 +634,12 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
             );
             let target_resource_key = calendar_event_resource_key(&calendar_id, &event_id);
             let events = collect_event_instances_unified(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 first_options,
                 limit,
                 all,
                 base_url,
-                state_path,
             )
             .await
             .context("failed to list Google Calendar event instances")?;
@@ -767,7 +670,7 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
         } => {
             let request_body = match event {
                 Some(event) => read_request_body(&event, input, "Google Calendar event")?,
-                None => build_event_request_body(
+                None => build_event_request_body(EventFields {
                     summary,
                     start,
                     end,
@@ -776,13 +679,13 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
                     location,
                     description,
                     color_id,
-                    attendee,
+                    attendees: attendee,
                     recurrence,
-                    reminder,
+                    reminders: reminder,
                     no_reminders,
                     google_meet,
                     meet_request_id,
-                )?,
+                })?,
             };
             let options = write_event_options_insert(
                 calendar_id.clone(),
@@ -793,12 +696,9 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
             );
             let target_resource_key = resource_key("calendar", &calendar_id);
             let event = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::InsertEvent(&options),
-                state_path,
             )
             .await
             .context("failed to create Google Calendar event")?;
@@ -822,7 +722,7 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
         } => {
             let request_body = match event {
                 Some(event) => read_request_body(&event, input, "Google Calendar event")?,
-                None => build_event_request_body(
+                None => build_event_request_body(EventFields {
                     summary,
                     start,
                     end,
@@ -831,23 +731,20 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
                     location,
                     description,
                     color_id,
-                    attendee,
+                    attendees: attendee,
                     recurrence,
-                    reminder,
+                    reminders: reminder,
                     no_reminders,
-                    false,
-                    None,
-                )?,
+                    google_meet: false,
+                    meet_request_id: None,
+                })?,
             };
             let options = write_event_options_import(calendar_id.clone(), request_body, base_url);
             let target_resource_key = resource_key("calendar", &calendar_id);
             let event = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::ImportEvent(&options),
-                state_path,
             )
             .await
             .context("failed to import Google Calendar event")?;
@@ -875,7 +772,7 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
         } => {
             let request_body = match event {
                 Some(event) => read_request_body(&event, input, "Google Calendar event")?,
-                None => build_event_request_body(
+                None => build_event_request_body(EventFields {
                     summary,
                     start,
                     end,
@@ -884,13 +781,13 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
                     location,
                     description,
                     color_id,
-                    attendee,
+                    attendees: attendee,
                     recurrence,
-                    reminder,
+                    reminders: reminder,
                     no_reminders,
                     google_meet,
                     meet_request_id,
-                )?,
+                })?,
             };
             let options = write_event_options_update(
                 calendar_id.clone(),
@@ -902,12 +799,9 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
             );
             let target_resource_key = calendar_event_resource_key(&calendar_id, &event_id);
             let event = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::UpdateEvent(&options),
-                state_path,
             )
             .await
             .context("failed to update Google Calendar event")?;
@@ -935,7 +829,7 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
         } => {
             let request_body = match event {
                 Some(event) => read_request_body(&event, input, "Google Calendar event patch")?,
-                None => build_event_patch_body(
+                None => build_event_patch_body(EventFields {
                     summary,
                     start,
                     end,
@@ -944,13 +838,13 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
                     location,
                     description,
                     color_id,
-                    attendee,
+                    attendees: attendee,
                     recurrence,
-                    reminder,
+                    reminders: reminder,
                     no_reminders,
                     google_meet,
                     meet_request_id,
-                )?,
+                })?,
             };
             let options = write_event_options_patch(
                 calendar_id.clone(),
@@ -962,12 +856,9 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
             );
             let target_resource_key = calendar_event_resource_key(&calendar_id, &event_id);
             let event = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::PatchEvent(&options),
-                state_path,
             )
             .await
             .context("failed to patch Google Calendar event")?;
@@ -986,12 +877,9 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
             );
             let target_resource_key = calendar_event_resource_key(&source_calendar_id, &event_id);
             let event = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::MoveEvent(&options),
-                state_path,
             )
             .await
             .context("failed to move Google Calendar event")?;
@@ -1010,12 +898,9 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
             );
             let target_resource_key = resource_key("calendar", &calendar_id);
             let event = run_with_calendar_unified_access(
-                config,
-                store,
-                account_override,
+                ctx,
                 &target_resource_key,
                 CalendarAccessAttempt::QuickAddEvent(&options),
-                state_path,
             )
             .await
             .context("failed to quick-add Google Calendar event")?;
@@ -1033,41 +918,28 @@ pub(super) async fn run_events_command_to<S: AccountStore>(
                 base_url,
             );
             let target_resource_key = calendar_event_resource_key(&calendar_id, &event_id);
-            run_with_calendar_delete_access(
-                config,
-                store,
-                account_override,
-                &target_resource_key,
-                &options,
-                state_path,
-            )
-            .await
-            .context("failed to delete Google Calendar event")?;
+            run_with_calendar_delete_access(ctx, &target_resource_key, &options)
+                .await
+                .context("failed to delete Google Calendar event")?;
             writeln!(out, "deleted\t{calendar_id}\t{event_id}").context("failed to write output")
         }
     }
 }
 
 pub(super) async fn run_freebusy_command_to<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     command: FreeBusyCommand,
     output_json_by_default: bool,
     out: &mut impl Write,
     base_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<()> {
     let json = command.json || output_json_by_default;
     let options = freebusy_options(&command, base_url)?;
     let target_resource_key = freebusy_resource_key(&command.calendars);
     let response = run_with_calendar_unified_access(
-        config,
-        store,
-        account_override,
+        ctx,
         &target_resource_key,
         CalendarAccessAttempt::FreeBusy(&options),
-        state_path,
     )
     .await
     .context("failed to query Google Calendar free/busy")?;
@@ -1120,54 +992,25 @@ async fn collect_calendars<S: AccountStore>(
     Ok(items)
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn collect_events_unified<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     first_options: ListEventsOptions,
     limit: Option<u32>,
     all: bool,
-    base_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<Vec<serde_json::Value>, CalendarError> {
     let mut remaining = requested_result_count(limit, all);
     let mut page_token = None;
     let mut items = Vec::new();
 
     while let Some(page_size) = next_page_size(remaining) {
-        let options = list_events_options(
-            first_options.calendar_id.clone(),
-            page_size,
-            first_options.time_min.clone(),
-            first_options.time_max.clone(),
-            first_options.time_zone.clone(),
-            first_options.query.clone(),
-            first_options.updated_min.clone(),
-            first_options.sync_token.clone(),
-            first_options.i_cal_uid.clone(),
-            first_options.private_extended_properties.clone(),
-            first_options.shared_extended_properties.clone(),
-            first_options.event_types.clone(),
-            first_options.max_attendees,
-            first_options.single_events,
-            first_options.show_deleted,
-            first_options.show_hidden_invitations,
-            first_options
-                .order_by
-                .as_deref()
-                .and_then(CalendarEventsOrderBy::from_api_value),
-            page_token.take(),
-            base_url,
-        );
+        let mut options = first_options.clone();
+        options.max_results = page_size;
+        options.page_token = page_token.take();
         let page = run_with_calendar_unified_access(
-            config,
-            store,
-            account_override,
+            ctx,
             target_resource_key,
             CalendarAccessAttempt::ListEvents(&options),
-            state_path,
         )
         .await?;
         let page_items = page
@@ -1194,17 +1037,13 @@ async fn collect_events_unified<S: AccountStore>(
     Ok(items)
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn collect_event_instances_unified<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     first_options: ListEventInstancesOptions,
     limit: Option<u32>,
     all: bool,
     base_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<Vec<serde_json::Value>, CalendarError> {
     let mut remaining = requested_result_count(limit, all);
     let mut page_token = None;
@@ -1221,12 +1060,9 @@ async fn collect_event_instances_unified<S: AccountStore>(
             base_url,
         );
         let page = run_with_calendar_unified_access(
-            config,
-            store,
-            account_override,
+            ctx,
             target_resource_key,
             CalendarAccessAttempt::ListEventInstances(&options),
-            state_path,
         )
         .await?;
         let page_items = page
@@ -1253,17 +1089,13 @@ async fn collect_event_instances_unified<S: AccountStore>(
     Ok(items)
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn collect_acl<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     calendar_id: String,
     limit: Option<u32>,
     all: bool,
     base_url: Option<&str>,
-    state_path: Option<&Path>,
 ) -> Result<Vec<serde_json::Value>, CalendarError> {
     let mut items = Vec::new();
     let mut remaining = requested_result_count(limit, all);
@@ -1272,12 +1104,9 @@ async fn collect_acl<S: AccountStore>(
     while let Some(page_size) = next_page_size(remaining) {
         let options = list_acl_options(calendar_id.clone(), page_size, page_token.take(), base_url);
         let page = run_with_calendar_unified_access(
-            config,
-            store,
-            account_override,
+            ctx,
             target_resource_key,
             CalendarAccessAttempt::ListAcl(&options),
-            state_path,
         )
         .await?;
         let page_items = page
@@ -1330,21 +1159,18 @@ enum CalendarAccessAttempt<'a> {
 }
 
 async fn run_with_calendar_unified_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     attempt: CalendarAccessAttempt<'_>,
-    state_path: Option<&Path>,
 ) -> Result<serde_json::Value, CalendarError> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, serde_json::Value, CalendarError> {
             Box::pin(run_calendar_access_as_account(
-                config, store, &attempt, account,
+                ctx.config, ctx.store, &attempt, account,
             ))
         },
         is_target_access_failure,
@@ -1397,20 +1223,19 @@ async fn run_calendar_access_as_account<S: AccountStore>(
 }
 
 async fn run_with_calendar_delete_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &DeleteEventOptions,
-    state_path: Option<&Path>,
 ) -> Result<(), CalendarError> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, (), CalendarError> {
-            Box::pin(delete_event_as_account(config, store, options, account))
+            Box::pin(delete_event_as_account(
+                ctx.config, ctx.store, options, account,
+            ))
         },
         is_target_access_failure,
     )
@@ -1418,20 +1243,19 @@ async fn run_with_calendar_delete_access<S: AccountStore>(
 }
 
 async fn run_with_calendar_delete_calendar_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &DeleteCalendarOptions,
-    state_path: Option<&Path>,
 ) -> Result<(), CalendarError> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, (), CalendarError> {
-            Box::pin(delete_calendar_as_account(config, store, options, account))
+            Box::pin(delete_calendar_as_account(
+                ctx.config, ctx.store, options, account,
+            ))
         },
         is_target_access_failure,
     )
@@ -1439,20 +1263,19 @@ async fn run_with_calendar_delete_calendar_access<S: AccountStore>(
 }
 
 async fn run_with_calendar_delete_acl_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &DeleteAclOptions,
-    state_path: Option<&Path>,
 ) -> Result<(), CalendarError> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, (), CalendarError> {
-            Box::pin(delete_acl_as_account(config, store, options, account))
+            Box::pin(delete_acl_as_account(
+                ctx.config, ctx.store, options, account,
+            ))
         },
         is_target_access_failure,
     )
@@ -1460,21 +1283,18 @@ async fn run_with_calendar_delete_acl_access<S: AccountStore>(
 }
 
 async fn run_with_calendar_delete_calendar_list_entry_access<S: AccountStore>(
-    config: &Config,
-    store: &S,
-    account_override: Option<&str>,
+    ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
     options: &DeleteCalendarListEntryOptions,
-    state_path: Option<&Path>,
 ) -> Result<(), CalendarError> {
     UnifiedAccess::run(
-        config,
-        account_override,
+        ctx.config,
+        ctx.account_override,
         target_resource_key,
-        state_path,
+        ctx.state_path,
         |account| -> AccessFuture<'_, (), CalendarError> {
             Box::pin(delete_calendar_list_entry_as_account(
-                config, store, options, account,
+                ctx.config, ctx.store, options, account,
             ))
         },
         is_target_access_failure,
@@ -1734,10 +1554,8 @@ fn update_acl_options(
     options
 }
 
-#[allow(clippy::too_many_arguments)]
-fn list_events_options(
-    calendar_id: String,
-    page_size: u32,
+/// The filters `calendar events list` passes to the Calendar API.
+struct EventsListFilter {
     time_min: Option<String>,
     time_max: Option<String>,
     time_zone: Option<String>,
@@ -1753,9 +1571,31 @@ fn list_events_options(
     show_deleted: bool,
     show_hidden_invitations: bool,
     order_by: Option<CalendarEventsOrderBy>,
-    page_token: Option<String>,
+}
+
+fn list_events_options(
+    calendar_id: String,
+    page_size: u32,
+    filter: EventsListFilter,
     base_url: Option<&str>,
 ) -> ListEventsOptions {
+    let EventsListFilter {
+        time_min,
+        time_max,
+        time_zone,
+        query,
+        updated_min,
+        sync_token,
+        i_cal_uid,
+        private_extended_properties,
+        shared_extended_properties,
+        event_types,
+        max_attendees,
+        single_events,
+        show_deleted,
+        show_hidden_invitations,
+        order_by,
+    } = filter;
     let mut options =
         ListEventsOptions::new(calendar_id, page_size).with_single_events(single_events);
     options = options
@@ -1791,9 +1631,6 @@ fn list_events_options(
     }
     if let Some(order_by) = order_by {
         options = options.with_order_by(order_by.api_value());
-    }
-    if let Some(page_token) = page_token {
-        options = options.with_page_token(page_token);
     }
     if let Some(base_url) = base_url {
         options = options.with_base_url(base_url);
@@ -2229,8 +2066,9 @@ fn acl_rule_body(
     }))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn build_event_request_body(
+/// The event fields `calendar events create`, `update` and `patch` accept
+/// as flags.
+struct EventFields {
     summary: Option<String>,
     start: Option<String>,
     end: Option<String>,
@@ -2245,7 +2083,25 @@ fn build_event_request_body(
     no_reminders: bool,
     google_meet: bool,
     meet_request_id: Option<String>,
-) -> Result<serde_json::Value> {
+}
+
+fn build_event_request_body(fields: EventFields) -> Result<serde_json::Value> {
+    let EventFields {
+        summary,
+        start,
+        end,
+        time_zone,
+        all_day,
+        location,
+        description,
+        color_id,
+        attendees,
+        recurrence,
+        reminders,
+        no_reminders,
+        google_meet,
+        meet_request_id,
+    } = fields;
     let summary = summary.context("--summary is required unless --event is used")?;
     let start = start.context("--start is required unless --event is used")?;
     let end = end.context("--end is required unless --event is used")?;
@@ -2306,23 +2162,23 @@ fn build_event_request_body(
     Ok(serde_json::Value::Object(body))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn build_event_patch_body(
-    summary: Option<String>,
-    start: Option<String>,
-    end: Option<String>,
-    time_zone: Option<String>,
-    all_day: bool,
-    location: Option<String>,
-    description: Option<String>,
-    color_id: Option<String>,
-    attendees: Vec<String>,
-    recurrence: Vec<String>,
-    reminders: Vec<String>,
-    no_reminders: bool,
-    google_meet: bool,
-    meet_request_id: Option<String>,
-) -> Result<serde_json::Value> {
+fn build_event_patch_body(fields: EventFields) -> Result<serde_json::Value> {
+    let EventFields {
+        summary,
+        start,
+        end,
+        time_zone,
+        all_day,
+        location,
+        description,
+        color_id,
+        attendees,
+        recurrence,
+        reminders,
+        no_reminders,
+        google_meet,
+        meet_request_id,
+    } = fields;
     if all_day && start.is_none() && end.is_none() {
         anyhow::bail!("--all-day requires --start or --end when patching");
     }

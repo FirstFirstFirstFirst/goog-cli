@@ -1,10 +1,9 @@
+use crate::commands::CommandContext;
 use std::io::Write;
-use std::path::Path;
 
 use anyhow::{Context, Result};
 
 use crate::auth::account::AccountStore;
-use crate::auth::config::Config;
 use crate::auth::state::resource_key;
 use crate::docs::suggestion::{
     select_suggestion_ids, suggestion_action_request_body, suggestion_threads, SuggestionAction,
@@ -17,12 +16,9 @@ use super::{
 };
 
 pub(crate) struct DocsUnifiedTarget<'a, S: AccountStore> {
-    pub config: &'a Config,
-    pub store: &'a S,
-    pub account_override: Option<&'a str>,
+    pub ctx: CommandContext<'a, S>,
     pub document_id: String,
     pub documents_url: Option<&'a str>,
-    pub state_path: Option<&'a Path>,
 }
 
 pub(crate) async fn run_list_suggestions_unified_to<S: AccountStore>(
@@ -63,12 +59,9 @@ pub(crate) async fn run_suggestion_action_unified_to<S: AccountStore>(
         target.documents_url,
     );
     let response = run_with_docs_unified_access(
-        target.config,
-        target.store,
-        target.account_override,
+        &target.ctx,
         &resource_key("docs", &target.document_id),
         DocsAccessAttempt::BatchUpdate(&options),
-        target.state_path,
     )
     .await
     .with_context(|| format!("failed to apply Google Docs {}", action.command_name()))?;
@@ -90,12 +83,9 @@ async fn get_suggestion_threads<S: AccountStore>(
     )
     .with_suggestion_threads();
     run_with_docs_unified_access(
-        target.config,
-        target.store,
-        target.account_override,
+        &target.ctx,
         &resource_key("docs", &target.document_id),
         DocsAccessAttempt::Get(&options),
-        target.state_path,
     )
     .await
     .context("failed to read Google Docs suggestions")

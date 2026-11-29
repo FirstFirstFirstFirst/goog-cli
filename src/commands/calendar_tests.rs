@@ -1,3 +1,4 @@
+use crate::commands::CommandContext;
 use chrono::{Duration, Utc};
 use wiremock::matchers::{body_json, header, method, path, path_regex, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -97,9 +98,7 @@ async fn run_colors_get_prints_table() {
     let mut out = Vec::new();
 
     run_colors_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, None),
         CalendarColorsCommand::Get { json: false },
         false,
         &mut out,
@@ -140,9 +139,7 @@ async fn run_colors_get_prints_json_when_requested() {
     let mut out = Vec::new();
 
     run_colors_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, None),
         CalendarColorsCommand::Get { json: true },
         false,
         &mut out,
@@ -184,9 +181,7 @@ async fn run_calendars_list_prints_table() {
     let mut out = Vec::new();
 
     run_calendars_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, None),
         CalendarCalendarsCommand::List {
             limit: Some(1),
             all: false,
@@ -195,7 +190,6 @@ async fn run_calendars_list_prints_table() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -233,9 +227,7 @@ async fn run_calendars_create_sends_calendar_body() {
     let mut out = Vec::new();
 
     run_calendars_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, None),
         CalendarCalendarsCommand::Create {
             summary: "Team Launches".into(),
             description: Some("Launch planning calendar".into()),
@@ -245,7 +237,6 @@ async fn run_calendars_create_sends_calendar_body() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -285,9 +276,7 @@ async fn run_calendars_update_sends_calendar_body() {
     let mut out = Vec::new();
 
     run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::Update {
             calendar_id: "team-launches@example.com".into(),
             summary: "Team Launches Updated".into(),
@@ -298,7 +287,6 @@ async fn run_calendars_update_sends_calendar_body() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -337,9 +325,7 @@ async fn run_calendars_patch_sends_partial_calendar_body() {
     let mut out = Vec::new();
 
     run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::Patch {
             calendar_id: "team-launches@example.com".into(),
             summary: None,
@@ -350,7 +336,6 @@ async fn run_calendars_patch_sends_partial_calendar_body() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -370,9 +355,7 @@ async fn run_calendars_patch_rejects_empty_body() {
     let mut out = Vec::new();
 
     let err = run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::Patch {
             calendar_id: "team-launches@example.com".into(),
             summary: None,
@@ -382,7 +365,6 @@ async fn run_calendars_patch_rejects_empty_body() {
         },
         false,
         &mut out,
-        None,
         None,
     )
     .await
@@ -414,16 +396,13 @@ async fn run_calendars_delete_sends_delete_request() {
     let mut out = Vec::new();
 
     run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::Delete {
             calendar_id: "team-launches@example.com".into(),
         },
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -478,9 +457,7 @@ async fn run_calendar_list_entry_add_sends_insert_body() {
     let mut out = Vec::new();
 
     run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::ListEntry {
             command: CalendarListEntryCommand::Add {
                 calendar_id: "team-launches@example.com".into(),
@@ -495,7 +472,6 @@ async fn run_calendar_list_entry_add_sends_insert_body() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -531,9 +507,7 @@ async fn run_calendar_list_entry_add_json_outputs_resource() {
     let mut out = Vec::new();
 
     run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::ListEntry {
             command: CalendarListEntryCommand::Add {
                 calendar_id: "primary".into(),
@@ -548,7 +522,6 @@ async fn run_calendar_list_entry_add_json_outputs_resource() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -605,9 +578,7 @@ async fn run_calendar_list_entry_update_sends_replacement_body() {
     let mut out = Vec::new();
 
     run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::ListEntry {
             command: CalendarListEntryCommand::Update {
                 calendar_id: "team-launches@example.com".into(),
@@ -623,7 +594,6 @@ async fn run_calendar_list_entry_update_sends_replacement_body() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -643,9 +613,7 @@ async fn run_calendar_list_entry_update_rejects_empty_replacement_body() {
     let mut out = Vec::new();
 
     let err = run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::ListEntry {
             command: CalendarListEntryCommand::Update {
                 calendar_id: "primary".into(),
@@ -660,7 +628,6 @@ async fn run_calendar_list_entry_update_rejects_empty_replacement_body() {
         },
         false,
         &mut out,
-        None,
         None,
     )
     .await
@@ -719,9 +686,7 @@ async fn run_calendar_list_entry_patch_sends_partial_body() {
     let mut out = Vec::new();
 
     run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::ListEntry {
             command: CalendarListEntryCommand::Patch {
                 calendar_id: "primary".into(),
@@ -737,7 +702,6 @@ async fn run_calendar_list_entry_patch_sends_partial_body() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -757,9 +721,7 @@ async fn run_calendar_list_entry_patch_rejects_empty_body() {
     let mut out = Vec::new();
 
     let err = run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::ListEntry {
             command: CalendarListEntryCommand::Patch {
                 calendar_id: "primary".into(),
@@ -774,7 +736,6 @@ async fn run_calendar_list_entry_patch_rejects_empty_body() {
         },
         false,
         &mut out,
-        None,
         None,
     )
     .await
@@ -818,9 +779,7 @@ async fn run_calendar_list_entry_get_prints_table() {
     let mut out = Vec::new();
 
     run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::ListEntry {
             command: CalendarListEntryCommand::Get {
                 calendar_id: "team-launches@example.com".into(),
@@ -830,7 +789,6 @@ async fn run_calendar_list_entry_get_prints_table() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -863,9 +821,7 @@ async fn run_calendar_list_entry_get_json_outputs_resource() {
     let mut out = Vec::new();
 
     run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::ListEntry {
             command: CalendarListEntryCommand::Get {
                 calendar_id: "primary".into(),
@@ -875,7 +831,6 @@ async fn run_calendar_list_entry_get_json_outputs_resource() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -911,9 +866,7 @@ async fn run_calendar_list_entry_patch_json_can_clear_default_reminders() {
     let mut out = Vec::new();
 
     run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::ListEntry {
             command: CalendarListEntryCommand::Patch {
                 calendar_id: "primary".into(),
@@ -929,7 +882,6 @@ async fn run_calendar_list_entry_patch_json_can_clear_default_reminders() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -960,9 +912,7 @@ async fn run_calendar_list_entry_delete_sends_delete_request() {
     let mut out = Vec::new();
 
     run_calendars_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarCalendarsCommand::ListEntry {
             command: CalendarListEntryCommand::Delete {
                 calendar_id: "team-launches@example.com".into(),
@@ -971,7 +921,6 @@ async fn run_calendar_list_entry_delete_sends_delete_request() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -1020,9 +969,7 @@ async fn run_acl_list_prints_table() {
     let (_state_dir, state_path) = write_test_state();
 
     run_acl_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarAclCommand::List {
             calendar_id: "primary".into(),
             limit: Some(2),
@@ -1032,7 +979,6 @@ async fn run_acl_list_prints_table() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1076,9 +1022,7 @@ async fn run_acl_list_prints_ndjson_when_json_requested() {
     let (_state_dir, state_path) = write_test_state();
 
     run_acl_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarAclCommand::List {
             calendar_id: "team-launches@example.com".into(),
             limit: Some(1),
@@ -1088,7 +1032,6 @@ async fn run_acl_list_prints_ndjson_when_json_requested() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1127,9 +1070,7 @@ async fn run_acl_get_prints_table() {
     let (_state_dir, state_path) = write_test_state();
 
     run_acl_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarAclCommand::Get {
             calendar_id: "team-launches@example.com".into(),
             rule_id: "user:teammate@example.com".into(),
@@ -1138,7 +1079,6 @@ async fn run_acl_get_prints_table() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1174,9 +1114,7 @@ async fn run_acl_get_prints_json_when_requested() {
     let (_state_dir, state_path) = write_test_state();
 
     run_acl_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarAclCommand::Get {
             calendar_id: "primary".into(),
             rule_id: "default".into(),
@@ -1185,7 +1123,6 @@ async fn run_acl_get_prints_json_when_requested() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1232,9 +1169,7 @@ async fn run_acl_add_posts_rule_and_prints_table() {
     let (_state_dir, state_path) = write_test_state();
 
     run_acl_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarAclCommand::Add {
             calendar_id: "team-launches@example.com".into(),
             scope: CalendarAclScope::User,
@@ -1246,7 +1181,6 @@ async fn run_acl_add_posts_rule_and_prints_table() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1267,9 +1201,7 @@ async fn run_acl_add_requires_value_for_non_default_scope() {
     let (_state_dir, state_path) = write_test_state();
 
     let err = run_acl_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarAclCommand::Add {
             calendar_id: "primary".into(),
             scope: CalendarAclScope::Group,
@@ -1281,7 +1213,6 @@ async fn run_acl_add_requires_value_for_non_default_scope() {
         false,
         &mut out,
         None,
-        Some(&state_path),
     )
     .await
     .unwrap_err();
@@ -1323,9 +1254,7 @@ async fn run_acl_patch_updates_role_and_prints_table() {
     let (_state_dir, state_path) = write_test_state();
 
     run_acl_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarAclCommand::Patch {
             calendar_id: "team-launches@example.com".into(),
             rule_id: "user:teammate@example.com".into(),
@@ -1335,7 +1264,6 @@ async fn run_acl_patch_updates_role_and_prints_table() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1374,9 +1302,7 @@ async fn run_acl_patch_prints_json_when_requested() {
     let (_state_dir, state_path) = write_test_state();
 
     run_acl_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarAclCommand::Patch {
             calendar_id: "primary".into(),
             rule_id: "default".into(),
@@ -1386,7 +1312,6 @@ async fn run_acl_patch_prints_json_when_requested() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1432,9 +1357,7 @@ async fn run_acl_update_puts_rule_and_prints_table() {
     let (_state_dir, state_path) = write_test_state();
 
     run_acl_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarAclCommand::Update {
             calendar_id: "team-launches@example.com".into(),
             rule_id: "user:teammate@example.com".into(),
@@ -1446,7 +1369,6 @@ async fn run_acl_update_puts_rule_and_prints_table() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1488,9 +1410,7 @@ async fn run_acl_update_prints_json_when_requested() {
     let (_state_dir, state_path) = write_test_state();
 
     run_acl_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarAclCommand::Update {
             calendar_id: "primary".into(),
             rule_id: "default".into(),
@@ -1502,7 +1422,6 @@ async fn run_acl_update_prints_json_when_requested() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1523,9 +1442,7 @@ async fn run_acl_update_rejects_value_for_default_scope() {
     let (_state_dir, state_path) = write_test_state();
 
     let err = run_acl_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarAclCommand::Update {
             calendar_id: "primary".into(),
             rule_id: "default".into(),
@@ -1537,7 +1454,6 @@ async fn run_acl_update_rejects_value_for_default_scope() {
         false,
         &mut out,
         None,
-        Some(&state_path),
     )
     .await
     .unwrap_err();
@@ -1569,9 +1485,7 @@ async fn run_acl_delete_removes_rule_and_prints_confirmation() {
     let (_state_dir, state_path) = write_test_state();
 
     run_acl_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarAclCommand::Delete {
             calendar_id: "team-launches@example.com".into(),
             rule_id: "user:teammate@example.com".into(),
@@ -1579,7 +1493,6 @@ async fn run_acl_delete_removes_rule_and_prints_confirmation() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1659,9 +1572,7 @@ async fn run_events_list_uses_unified_fallback_and_maps_calendar() {
     let mut out = Vec::new();
 
     run_events_command_to(
-        &config,
-        &store,
-        None,
+        &CommandContext::new(&config, &store, None, Some(&state_path)),
         CalendarEventsCommand::List {
             calendar_id: "primary".into(),
             limit: Some(1),
@@ -1690,7 +1601,6 @@ async fn run_events_list_uses_unified_fallback_and_maps_calendar() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1739,9 +1649,7 @@ async fn run_events_list_sends_sync_token() {
     let (_state_dir, state_path) = write_test_state();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarEventsCommand::List {
             calendar_id: "primary".into(),
             limit: Some(1),
@@ -1767,7 +1675,6 @@ async fn run_events_list_sends_sync_token() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1803,9 +1710,7 @@ async fn run_events_get_prints_table_by_default() {
     let mut out = Vec::new();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarEventsCommand::Get {
             calendar_id: "primary".into(),
             event_id: "event-123".into(),
@@ -1815,7 +1720,6 @@ async fn run_events_get_prints_table_by_default() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -1849,9 +1753,7 @@ async fn run_events_get_prints_json_when_requested() {
     let mut out = Vec::new();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        Some("alice@example.com"),
+        &CommandContext::new(&test_config(), &store, Some("alice@example.com"), None),
         CalendarEventsCommand::Get {
             calendar_id: "primary".into(),
             event_id: "event-123".into(),
@@ -1861,7 +1763,6 @@ async fn run_events_get_prints_json_when_requested() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        None,
     )
     .await
     .unwrap();
@@ -1914,9 +1815,7 @@ async fn run_event_instances_lists_recurring_event_occurrences() {
     let (_state_dir, state_path) = write_test_state();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarEventsCommand::Instances {
             calendar_id: "primary".into(),
             event_id: "recurring-event-123".into(),
@@ -1930,7 +1829,6 @@ async fn run_event_instances_lists_recurring_event_occurrences() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -1969,9 +1867,7 @@ async fn run_events_create_sends_event_body() {
     let (_state_dir, state_path) = write_test_state();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarEventsCommand::Create {
             calendar_id: "primary".into(),
             event: Some("-".into()),
@@ -1995,7 +1891,6 @@ async fn run_events_create_sends_event_body() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2067,9 +1962,7 @@ async fn run_events_create_builds_event_body_from_flags() {
     let (_state_dir, state_path) = write_test_state();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarEventsCommand::Create {
             calendar_id: "primary".into(),
             event: None,
@@ -2093,7 +1986,6 @@ async fn run_events_create_builds_event_body_from_flags() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2150,9 +2042,7 @@ async fn run_events_import_sends_import_request_from_flags() {
     let (_state_dir, state_path) = write_test_state();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarEventsCommand::Import {
             calendar_id: "primary".into(),
             event: None,
@@ -2173,7 +2063,6 @@ async fn run_events_import_sends_import_request_from_flags() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2212,9 +2101,7 @@ async fn run_events_create_builds_all_day_event_body_from_flags() {
     let (_state_dir, state_path) = write_test_state();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarEventsCommand::Create {
             calendar_id: "primary".into(),
             event: None,
@@ -2238,7 +2125,6 @@ async fn run_events_create_builds_all_day_event_body_from_flags() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2277,9 +2163,7 @@ async fn run_events_update_sends_event_body() {
     let (_state_dir, state_path) = write_test_state();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarEventsCommand::Update {
             calendar_id: "primary".into(),
             event_id: "event-456".into(),
@@ -2304,7 +2188,6 @@ async fn run_events_update_sends_event_body() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2362,9 +2245,7 @@ async fn run_events_update_builds_event_body_from_flags() {
     let (_state_dir, state_path) = write_test_state();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarEventsCommand::Update {
             calendar_id: "primary".into(),
             event_id: "event-789".into(),
@@ -2389,7 +2270,6 @@ async fn run_events_update_builds_event_body_from_flags() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2447,9 +2327,7 @@ async fn run_events_patch_sends_partial_event_body_from_flags() {
     let (_state_dir, state_path) = write_test_state();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarEventsCommand::Patch {
             calendar_id: "primary".into(),
             event_id: "event-789".into(),
@@ -2474,7 +2352,6 @@ async fn run_events_patch_sends_partial_event_body_from_flags() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2493,9 +2370,7 @@ async fn run_events_patch_rejects_empty_flag_body() {
     let (_state_dir, state_path) = write_test_state();
 
     let err = run_events_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarEventsCommand::Patch {
             calendar_id: "primary".into(),
             event_id: "event-789".into(),
@@ -2520,7 +2395,6 @@ async fn run_events_patch_rejects_empty_flag_body() {
         false,
         &mut out,
         None,
-        Some(&state_path),
     )
     .await
     .unwrap_err();
@@ -2555,9 +2429,7 @@ async fn run_events_move_posts_destination_and_prints_event() {
     let (_state_dir, state_path) = write_test_state();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarEventsCommand::Move {
             source_calendar_id: "primary".into(),
             event_id: "event-789".into(),
@@ -2567,7 +2439,6 @@ async fn run_events_move_posts_destination_and_prints_event() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2604,9 +2475,7 @@ async fn run_events_quick_add_posts_text_and_send_updates() {
     let (_state_dir, state_path) = write_test_state();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarEventsCommand::QuickAdd {
             calendar_id: "primary".into(),
             text: "Lunch with Sam tomorrow at noon".into(),
@@ -2616,7 +2485,6 @@ async fn run_events_quick_add_posts_text_and_send_updates() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2648,9 +2516,7 @@ async fn run_events_delete_sends_send_updates() {
     let (_state_dir, state_path) = write_test_state();
 
     run_events_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         CalendarEventsCommand::Delete {
             calendar_id: "primary".into(),
             event_id: "event-789".into(),
@@ -2660,7 +2526,6 @@ async fn run_events_delete_sends_send_updates() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2715,9 +2580,7 @@ async fn run_freebusy_sends_query_body_and_prints_table() {
     let (_state_dir, state_path) = write_test_state();
 
     run_freebusy_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         FreeBusyCommand {
             time_min: "2026-07-09T09:00:00Z".into(),
             time_max: "2026-07-09T17:00:00Z".into(),
@@ -2730,7 +2593,6 @@ async fn run_freebusy_sends_query_body_and_prints_table() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
@@ -2763,9 +2625,7 @@ async fn run_freebusy_json_emits_raw_response() {
     let (_state_dir, state_path) = write_test_state();
 
     run_freebusy_command_to(
-        &test_config(),
-        &store,
-        None,
+        &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
         FreeBusyCommand {
             time_min: "2026-07-09T09:00:00Z".into(),
             time_max: "2026-07-09T17:00:00Z".into(),
@@ -2778,7 +2638,6 @@ async fn run_freebusy_json_emits_raw_response() {
         false,
         &mut out,
         Some(&calendar_base_url(&server)),
-        Some(&state_path),
     )
     .await
     .unwrap();
