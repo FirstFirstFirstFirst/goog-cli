@@ -907,16 +907,20 @@ pub(super) async fn run_sheet_to<S: AccountStore>(
             paste_orientation,
         } => {
             let request_body = copy_paste_sheet_request_body(
-                source_sheet_id,
-                source_start_row,
-                source_end_row,
-                source_start_column,
-                source_end_column,
-                destination_sheet_id,
-                destination_start_row,
-                destination_end_row,
-                destination_start_column,
-                destination_end_column,
+                GridRange {
+                    sheet_id: source_sheet_id,
+                    start_row: source_start_row,
+                    end_row: source_end_row,
+                    start_column: source_start_column,
+                    end_column: source_end_column,
+                },
+                GridRange {
+                    sheet_id: destination_sheet_id,
+                    start_row: destination_start_row,
+                    end_row: destination_end_row,
+                    start_column: destination_start_column,
+                    end_column: destination_end_column,
+                },
                 paste_type,
                 paste_orientation,
             )?;
@@ -945,11 +949,13 @@ pub(super) async fn run_sheet_to<S: AccountStore>(
             paste_type,
         } => {
             let request_body = cut_paste_sheet_request_body(
-                source_sheet_id,
-                source_start_row,
-                source_end_row,
-                source_start_column,
-                source_end_column,
+                GridRange {
+                    sheet_id: source_sheet_id,
+                    start_row: source_start_row,
+                    end_row: source_end_row,
+                    start_column: source_start_column,
+                    end_column: source_end_column,
+                },
                 destination_sheet_id,
                 destination_row,
                 destination_column,
@@ -1126,11 +1132,13 @@ pub(super) async fn run_sheet_to<S: AccountStore>(
             color,
         } => {
             let request_body = borders_sheet_request_body(
-                sheet_id,
-                start_row,
-                end_row,
-                start_column,
-                end_column,
+                GridRange {
+                    sheet_id,
+                    start_row,
+                    end_row,
+                    start_column,
+                    end_column,
+                },
                 &edge,
                 style,
                 color.as_deref(),
@@ -1476,11 +1484,13 @@ pub(super) async fn run_sheet_to<S: AccountStore>(
             clear,
         } => {
             let request_body = data_validation_list_sheet_request_body(
-                sheet_id,
-                start_row,
-                end_row,
-                start_column,
-                end_column,
+                GridRange {
+                    sheet_id,
+                    start_row,
+                    end_row,
+                    start_column,
+                    end_column,
+                },
                 &values,
                 allow_invalid,
                 hide_dropdown,
@@ -1513,11 +1523,13 @@ pub(super) async fn run_sheet_to<S: AccountStore>(
             clear,
         } => {
             let request_body = data_validation_checkbox_sheet_request_body(
-                sheet_id,
-                start_row,
-                end_row,
-                start_column,
-                end_column,
+                GridRange {
+                    sheet_id,
+                    start_row,
+                    end_row,
+                    start_column,
+                    end_column,
+                },
                 checked_value.as_deref(),
                 unchecked_value.as_deref(),
                 allow_invalid,
@@ -1550,11 +1562,13 @@ pub(super) async fn run_sheet_to<S: AccountStore>(
             index,
         } => {
             let request_body = conditional_format_color_sheet_request_body(
-                sheet_id,
-                start_row,
-                end_row,
-                start_column,
-                end_column,
+                GridRange {
+                    sheet_id,
+                    start_row,
+                    end_row,
+                    start_column,
+                    end_column,
+                },
                 condition,
                 &value,
                 background_color.as_deref(),
@@ -1587,12 +1601,14 @@ pub(super) async fn run_sheet_to<S: AccountStore>(
             text_color,
         } => {
             let request_body = conditional_format_update_sheet_request_body(
-                sheet_id,
+                GridRange {
+                    sheet_id,
+                    start_row,
+                    end_row,
+                    start_column,
+                    end_column,
+                },
                 index,
-                start_row,
-                end_row,
-                start_column,
-                end_column,
                 condition,
                 &value,
                 background_color.as_deref(),
@@ -2627,16 +2643,20 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
             paste_orientation,
         } => {
             let request_body = copy_paste_sheet_request_body(
-                source_sheet_id,
-                source_start_row,
-                source_end_row,
-                source_start_column,
-                source_end_column,
-                destination_sheet_id,
-                destination_start_row,
-                destination_end_row,
-                destination_start_column,
-                destination_end_column,
+                GridRange {
+                    sheet_id: source_sheet_id,
+                    start_row: source_start_row,
+                    end_row: source_end_row,
+                    start_column: source_start_column,
+                    end_column: source_end_column,
+                },
+                GridRange {
+                    sheet_id: destination_sheet_id,
+                    start_row: destination_start_row,
+                    end_row: destination_end_row,
+                    start_column: destination_start_column,
+                    end_column: destination_end_column,
+                },
                 paste_type,
                 paste_orientation,
             )?;
@@ -2668,11 +2688,13 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
             paste_type,
         } => {
             let request_body = cut_paste_sheet_request_body(
-                source_sheet_id,
-                source_start_row,
-                source_end_row,
-                source_start_column,
-                source_end_column,
+                GridRange {
+                    sheet_id: source_sheet_id,
+                    start_row: source_start_row,
+                    end_row: source_end_row,
+                    start_column: source_start_column,
+                    end_column: source_end_column,
+                },
                 destination_sheet_id,
                 destination_row,
                 destination_column,
@@ -2867,11 +2889,13 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
             color,
         } => {
             let request_body = borders_sheet_request_body(
-                sheet_id,
-                start_row,
-                end_row,
-                start_column,
-                end_column,
+                GridRange {
+                    sheet_id,
+                    start_row,
+                    end_row,
+                    start_column,
+                    end_column,
+                },
                 &edge,
                 style,
                 color.as_deref(),
@@ -3253,11 +3277,13 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
             clear,
         } => {
             let request_body = data_validation_list_sheet_request_body(
-                sheet_id,
-                start_row,
-                end_row,
-                start_column,
-                end_column,
+                GridRange {
+                    sheet_id,
+                    start_row,
+                    end_row,
+                    start_column,
+                    end_column,
+                },
                 &values,
                 allow_invalid,
                 hide_dropdown,
@@ -3293,11 +3319,13 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
             clear,
         } => {
             let request_body = data_validation_checkbox_sheet_request_body(
-                sheet_id,
-                start_row,
-                end_row,
-                start_column,
-                end_column,
+                GridRange {
+                    sheet_id,
+                    start_row,
+                    end_row,
+                    start_column,
+                    end_column,
+                },
                 checked_value.as_deref(),
                 unchecked_value.as_deref(),
                 allow_invalid,
@@ -3333,11 +3361,13 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
             index,
         } => {
             let request_body = conditional_format_color_sheet_request_body(
-                sheet_id,
-                start_row,
-                end_row,
-                start_column,
-                end_column,
+                GridRange {
+                    sheet_id,
+                    start_row,
+                    end_row,
+                    start_column,
+                    end_column,
+                },
                 condition,
                 &value,
                 background_color.as_deref(),
@@ -3373,12 +3403,14 @@ pub(super) async fn run_sheet_unified_to<S: AccountStore>(
             text_color,
         } => {
             let request_body = conditional_format_update_sheet_request_body(
-                sheet_id,
+                GridRange {
+                    sheet_id,
+                    start_row,
+                    end_row,
+                    start_column,
+                    end_column,
+                },
                 index,
-                start_row,
-                end_row,
-                start_column,
-                end_column,
                 condition,
                 &value,
                 background_color.as_deref(),
@@ -5499,50 +5531,20 @@ fn find_replace_sheet_request_body(
 }
 
 fn copy_paste_sheet_request_body(
-    source_sheet_id: i64,
-    source_start_row: i64,
-    source_end_row: i64,
-    source_start_column: i64,
-    source_end_column: i64,
-    destination_sheet_id: i64,
-    destination_start_row: i64,
-    destination_end_row: i64,
-    destination_start_column: i64,
-    destination_end_column: i64,
+    source: GridRange,
+    destination: GridRange,
     paste_type: SheetsPasteType,
     paste_orientation: SheetsPasteOrientation,
 ) -> Result<serde_json::Value> {
-    validate_grid_range(
-        source_start_row,
-        source_end_row,
-        source_start_column,
-        source_end_column,
-    )?;
-    validate_grid_range(
-        destination_start_row,
-        destination_end_row,
-        destination_start_column,
-        destination_end_column,
-    )?;
+    source.validate()?;
+    destination.validate()?;
 
     Ok(serde_json::json!({
         "requests": [
             {
                 "copyPaste": {
-                    "source": grid_range(
-                        source_sheet_id,
-                        source_start_row,
-                        source_end_row,
-                        source_start_column,
-                        source_end_column
-                    ),
-                    "destination": grid_range(
-                        destination_sheet_id,
-                        destination_start_row,
-                        destination_end_row,
-                        destination_start_column,
-                        destination_end_column
-                    ),
+                    "source": source.to_json(),
+                    "destination": destination.to_json(),
                     "pasteType": paste_type_name(paste_type),
                     "pasteOrientation": paste_orientation_name(paste_orientation)
                 }
@@ -5552,34 +5554,19 @@ fn copy_paste_sheet_request_body(
 }
 
 fn cut_paste_sheet_request_body(
-    source_sheet_id: i64,
-    source_start_row: i64,
-    source_end_row: i64,
-    source_start_column: i64,
-    source_end_column: i64,
+    source: GridRange,
     destination_sheet_id: i64,
     destination_row: i64,
     destination_column: i64,
     paste_type: SheetsPasteType,
 ) -> Result<serde_json::Value> {
-    validate_grid_range(
-        source_start_row,
-        source_end_row,
-        source_start_column,
-        source_end_column,
-    )?;
+    source.validate()?;
 
     Ok(serde_json::json!({
         "requests": [
             {
                 "cutPaste": {
-                    "source": grid_range(
-                        source_sheet_id,
-                        source_start_row,
-                        source_end_row,
-                        source_start_column,
-                        source_end_column
-                    ),
+                    "source": source.to_json(),
                     "destination": grid_coordinate(
                         destination_sheet_id,
                         destination_row,
@@ -5657,28 +5644,15 @@ fn text_color_sheet_request_body(
 }
 
 fn conditional_format_color_sheet_request_body(
-    sheet_id: i64,
-    start_row: i64,
-    end_row: i64,
-    start_column: i64,
-    end_column: i64,
+    range: GridRange,
     condition: SheetsConditionalFormatCondition,
     value: &str,
     background_color: Option<&str>,
     text_color: Option<&str>,
     index: i64,
 ) -> Result<serde_json::Value> {
-    let rule = conditional_format_color_rule(
-        sheet_id,
-        start_row,
-        end_row,
-        start_column,
-        end_column,
-        condition,
-        value,
-        background_color,
-        text_color,
-    )?;
+    let rule =
+        conditional_format_color_rule(range, condition, value, background_color, text_color)?;
 
     Ok(serde_json::json!({
         "requests": [
@@ -5693,34 +5667,21 @@ fn conditional_format_color_sheet_request_body(
 }
 
 fn conditional_format_update_sheet_request_body(
-    sheet_id: i64,
+    range: GridRange,
     index: i64,
-    start_row: i64,
-    end_row: i64,
-    start_column: i64,
-    end_column: i64,
     condition: SheetsConditionalFormatCondition,
     value: &str,
     background_color: Option<&str>,
     text_color: Option<&str>,
 ) -> Result<serde_json::Value> {
-    let rule = conditional_format_color_rule(
-        sheet_id,
-        start_row,
-        end_row,
-        start_column,
-        end_column,
-        condition,
-        value,
-        background_color,
-        text_color,
-    )?;
+    let rule =
+        conditional_format_color_rule(range, condition, value, background_color, text_color)?;
 
     Ok(serde_json::json!({
         "requests": [
             {
                 "updateConditionalFormatRule": {
-                    "sheetId": sheet_id,
+                    "sheetId": range.sheet_id,
                     "index": index,
                     "rule": rule
                 }
@@ -5730,17 +5691,13 @@ fn conditional_format_update_sheet_request_body(
 }
 
 fn conditional_format_color_rule(
-    sheet_id: i64,
-    start_row: i64,
-    end_row: i64,
-    start_column: i64,
-    end_column: i64,
+    range: GridRange,
     condition: SheetsConditionalFormatCondition,
     value: &str,
     background_color: Option<&str>,
     text_color: Option<&str>,
 ) -> Result<serde_json::Value> {
-    validate_grid_range(start_row, end_row, start_column, end_column)?;
+    range.validate()?;
     if value.trim().is_empty() {
         bail!("--value must not be empty");
     }
@@ -5770,7 +5727,7 @@ fn conditional_format_color_rule(
 
     Ok(serde_json::json!({
         "ranges": [
-            grid_range(sheet_id, start_row, end_row, start_column, end_column)
+            range.to_json()
         ],
         "booleanRule": {
             "condition": {
@@ -6116,19 +6073,15 @@ fn number_format_sheet_request_body(
 }
 
 fn borders_sheet_request_body(
-    sheet_id: i64,
-    start_row: i64,
-    end_row: i64,
-    start_column: i64,
-    end_column: i64,
+    range: GridRange,
     edges: &[SheetsBorderEdge],
     style: SheetsBorderStyle,
     color: Option<&str>,
 ) -> Result<serde_json::Value> {
-    validate_grid_range(start_row, end_row, start_column, end_column)?;
+    range.validate()?;
     let border = border_value(style, color)?;
     let mut update_borders = serde_json::json!({
-        "range": grid_range(sheet_id, start_row, end_row, start_column, end_column)
+        "range": range.to_json()
     });
 
     let mut set_edge = |name: &str| {
@@ -6503,19 +6456,15 @@ fn note_sheet_request_body(
 }
 
 fn data_validation_list_sheet_request_body(
-    sheet_id: i64,
-    start_row: i64,
-    end_row: i64,
-    start_column: i64,
-    end_column: i64,
+    range: GridRange,
     values: &[String],
     allow_invalid: bool,
     hide_dropdown: bool,
     input_message: Option<&str>,
     clear: bool,
 ) -> Result<serde_json::Value> {
-    validate_grid_range(start_row, end_row, start_column, end_column)?;
-    let range = grid_range(sheet_id, start_row, end_row, start_column, end_column);
+    range.validate()?;
+    let range = range.to_json();
     if clear {
         return Ok(serde_json::json!({
             "requests": [
@@ -6567,19 +6516,15 @@ fn data_validation_list_sheet_request_body(
 }
 
 fn data_validation_checkbox_sheet_request_body(
-    sheet_id: i64,
-    start_row: i64,
-    end_row: i64,
-    start_column: i64,
-    end_column: i64,
+    range: GridRange,
     checked_value: Option<&str>,
     unchecked_value: Option<&str>,
     allow_invalid: bool,
     input_message: Option<&str>,
     clear: bool,
 ) -> Result<serde_json::Value> {
-    validate_grid_range(start_row, end_row, start_column, end_column)?;
-    let range = grid_range(sheet_id, start_row, end_row, start_column, end_column);
+    range.validate()?;
+    let range = range.to_json();
     if clear {
         return Ok(serde_json::json!({
             "requests": [
@@ -6634,6 +6579,38 @@ fn data_validation_checkbox_sheet_request_body(
             }
         ]
     }))
+}
+
+/// A block of cells on one sheet, as zero-based, end-exclusive row and
+/// column indexes.
+#[derive(Debug, Clone, Copy)]
+struct GridRange {
+    sheet_id: i64,
+    start_row: i64,
+    end_row: i64,
+    start_column: i64,
+    end_column: i64,
+}
+
+impl GridRange {
+    fn validate(&self) -> Result<()> {
+        validate_grid_range(
+            self.start_row,
+            self.end_row,
+            self.start_column,
+            self.end_column,
+        )
+    }
+
+    fn to_json(self) -> serde_json::Value {
+        grid_range(
+            self.sheet_id,
+            self.start_row,
+            self.end_row,
+            self.start_column,
+            self.end_column,
+        )
+    }
 }
 
 fn validate_grid_range(
