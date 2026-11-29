@@ -3803,11 +3803,20 @@ pub struct MailSendArgs {
 const MAIL_MODIFY_HELP: &str = "Notes:
   --add-label and --remove-label take a label ID or name; list them with `goog mail labels`.
   --archive removes INBOX, --read removes UNREAD and --unread adds UNREAD.
-  With --thread the change applies to every message in the thread.";
+  With --thread the change applies to every message in the thread.
+  With --query the change applies to every matching message; other messages in their threads keep their labels.
+  A query matching more than --max-messages messages is refused; raise --max-messages to confirm it.
+  Like Gmail search, a query skips Trash and Spam unless it says in:trash or in:spam.";
+
+const MAIL_TRASH_HELP: &str = "Notes:
+  With --query every matching message moves to Trash.
+  A query matching more than --max-messages messages is refused; raise --max-messages to confirm it.
+  Check the matches first with --dry-run.";
 
 const MAIL_UNTRASH_HELP: &str = "Notes:
   Gmail removes INBOX when a message moves to Trash, and restoring it does not add INBOX back.
-  Run `goog mail modify ID --add-label INBOX` to return it to the Inbox.";
+  Run `goog mail modify ID --add-label INBOX` to return it to the Inbox.
+  With --query goog searches Trash only, so the query does not need in:trash.";
 
 /// Gmail label and mailbox commands. None of them deletes a message permanently.
 #[derive(Debug, Subcommand)]
@@ -3840,7 +3849,7 @@ pub enum MailboxCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Add or remove labels, archive, or mark read or unread on one message or thread
+    /// Add or remove labels, archive, or mark read or unread on a message, a thread or every search match
     #[command(
         after_help = MAIL_MODIFY_HELP,
         group(ArgGroup::new("mailbox_change").required(true).multiple(true).args(["add_label", "remove_label", "archive", "read", "unread"])),
@@ -3864,12 +3873,13 @@ pub enum MailboxCommand {
         #[arg(long)]
         unread: bool,
     },
-    /// Move a message or thread to Trash, where Gmail keeps it for 30 days
+    /// Move a message, a thread or every search match to Trash, where Gmail keeps it for 30 days
+    #[command(after_help = MAIL_TRASH_HELP)]
     Trash {
         #[command(flatten)]
         target: MailboxTargetArgs,
     },
-    /// Restore a message or thread from Trash
+    /// Restore a message, a thread or every search match from Trash
     #[command(after_help = MAIL_UNTRASH_HELP)]
     Untrash {
         #[command(flatten)]
@@ -3877,14 +3887,29 @@ pub enum MailboxCommand {
     },
 }
 
-/// The message or thread a mailbox command changes.
+/// The message, thread or search matches a mailbox command changes.
 #[derive(Debug, Args)]
 pub struct MailboxTargetArgs {
     /// Gmail message ID or URL. With --thread, a thread ID or URL.
-    pub id: String,
+    #[arg(required_unless_present = "query")]
+    pub id: Option<String>,
     /// Change the whole thread instead of one message
     #[arg(long)]
     pub thread: bool,
+    /// Change every message matching this Gmail search query instead of one message or thread
+    #[arg(long, conflicts_with_all = ["id", "thread"])]
+    pub query: Option<String>,
+    #[arg(
+        long,
+        requires = "query",
+        conflicts_with_all = ["id", "thread"],
+        value_parser = clap::value_parser!(u32).range(1..),
+        help = format!(
+            "With --query, the most matching messages the change may touch (default: {}). Raise it to confirm a larger change",
+            crate::mail::QUERY_CHANGE_MAX_MESSAGES
+        ),
+    )]
+    pub max_messages: Option<u32>,
     /// Show the label changes without applying them
     #[arg(long)]
     pub dry_run: bool,

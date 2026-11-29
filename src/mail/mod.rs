@@ -26,7 +26,8 @@ pub use label::{
     LabelDetails, LabelType, GMAIL_USER_URL,
 };
 pub use mailbox::{
-    change_target, get_target_messages, LabelChange, MailboxAction, MailboxTarget, TargetMessage,
+    change_messages, change_target, get_target_messages, LabelChange, MailboxAction, MailboxTarget,
+    TargetMessage, BATCH_MODIFY_LIMIT, QUERY_CHANGE_MAX_MESSAGES,
 };
 pub use send::{
     ensure_sending_allowed, send_draft, send_message, SendDraftOptions, SendMessageOptions,
@@ -48,6 +49,7 @@ use draft::{build_draft_raw_message, draft_message_from_payload, PayloadPart};
 
 pub const GMAIL_SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify";
 pub const GMAIL_SCOPES: &[&str] = &[GMAIL_SCOPE];
+pub const MESSAGE_LIST_PAGE_LIMIT: u32 = 500;
 const GMAIL_MESSAGES_URL: &str = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
 const GMAIL_DRAFTS_URL: &str = "https://gmail.googleapis.com/gmail/v1/users/me/drafts";
 const GMAIL_RESTRICTED_ALPHABET: &str = "BCDFGHJKLMNPQRSTVWXZbcdfghjklmnpqrstvwxz";
@@ -228,6 +230,8 @@ pub struct MessageSummary {
 struct MessagesPage {
     #[serde(default, deserialize_with = "deserialize_null_vec_as_empty")]
     messages: Vec<ListedMessage>,
+    #[serde(default, rename = "nextPageToken")]
+    next_page_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -616,7 +620,7 @@ impl ListMessagesOptions {
         self
     }
 
-    fn request_url(&self) -> Result<Url, MailError> {
+    fn request_url(&self, page_token: Option<&str>) -> Result<Url, MailError> {
         let mut url = Url::parse(&self.messages_url)?;
         {
             let mut query = url.query_pairs_mut();
@@ -628,6 +632,9 @@ impl ListMessagesOptions {
             }
             if let Some(mailbox_query) = &self.query {
                 query.append_pair("q", mailbox_query);
+            }
+            if let Some(page_token) = page_token {
+                query.append_pair("pageToken", page_token);
             }
         }
         Ok(url)
@@ -750,19 +757,53 @@ pub async fn list_messages<S: AccountStore>(
     client: &AuthClient<'_, S>,
     options: &ListMessagesOptions,
 ) -> Result<Vec<MessageSummary>, MailError> {
-    let response = client
-        .send_with_scopes(client.get(options.request_url()?), GMAIL_SCOPES)
-        .await
-        .map_err(MailError::Auth)?;
-    let page = parse_messages_page_response(response).await?;
+    let page = fetch_messages_page(client, options, None).await?;
     let mut summaries = Vec::with_capacity(page.messages.len());
 
     for message in page.messages {
-        let metadata = fetch_message_metadata(client, &options.messages_url, &message.id).await?;
-        summaries.push(summary_from_metadata(metadata));
+        summaries.push(get_message_summary(client, &options.messages_url, &message.id).await?);
     }
 
     Ok(summaries)
+}
+
+pub async fn list_all_message_ids<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    options: &ListMessagesOptions,
+    mut on_page: impl FnMut(usize),
+) -> Result<Vec<String>, MailError> {
+    let mut ids = Vec::new();
+    let mut page_token = None;
+    loop {
+        let page = fetch_messages_page(client, options, page_token.as_deref()).await?;
+        ids.extend(page.messages.into_iter().map(|message| message.id));
+        on_page(ids.len());
+        page_token = page.next_page_token;
+        if page_token.is_none() {
+            return Ok(ids);
+        }
+    }
+}
+
+pub async fn get_message_summary<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    messages_url: &str,
+    message_id: &str,
+) -> Result<MessageSummary, MailError> {
+    let metadata = fetch_message_metadata(client, messages_url, message_id).await?;
+    Ok(summary_from_metadata(metadata))
+}
+
+async fn fetch_messages_page<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    options: &ListMessagesOptions,
+    page_token: Option<&str>,
+) -> Result<MessagesPage, MailError> {
+    let response = client
+        .send_with_scopes(client.get(options.request_url(page_token)?), GMAIL_SCOPES)
+        .await
+        .map_err(MailError::Auth)?;
+    parse_messages_page_response(response).await
 }
 
 pub async fn create_draft<S: AccountStore>(

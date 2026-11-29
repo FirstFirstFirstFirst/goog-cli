@@ -83,7 +83,7 @@ pub fn run<S: AccountStore>(
             ))
         }
         MailCommand::Mailbox(command) => {
-            super::mail_mailbox::run(command, config, store, account_override)
+            super::mail_mailbox::run(command, config, store, account_override, quiet)
         }
         MailCommand::Drafts { query, limit, json } => {
             let runtime =

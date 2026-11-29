@@ -6,6 +6,7 @@ mod drive_folder_upload;
 mod drive_location;
 pub mod mail;
 mod mail_mailbox;
+mod mail_query_change;
 mod mail_send;
 pub mod sheets;
 pub mod slides;
@@ -22,6 +23,8 @@ mod drive_location_tests;
 mod drive_tests;
 #[cfg(test)]
 mod mail_mailbox_tests;
+#[cfg(test)]
+mod mail_query_change_tests;
 #[cfg(test)]
 mod mail_send_tests;
 #[cfg(test)]

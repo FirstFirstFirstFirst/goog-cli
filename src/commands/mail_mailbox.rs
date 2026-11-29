@@ -3,6 +3,7 @@ use std::io::Write;
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 
+use super::mail_query_change::run_query_change_to;
 use crate::auth::account::AccountStore;
 use crate::auth::client::AuthClient;
 use crate::auth::config::Config;
@@ -23,6 +24,7 @@ pub fn run<S: AccountStore>(
     config: &Config,
     store: &S,
     account_override: Option<&str>,
+    quiet: bool,
 ) -> Result<()> {
     let runtime = tokio::runtime::Runtime::new().context("failed to start async runtime")?;
     let client = AuthClient::from_config(config.clone(), store, account_override)?;
@@ -54,12 +56,13 @@ pub fn run<S: AccountStore>(
             unread,
         } => {
             let actions = modify_actions(add_label, remove_label, archive, read, unread);
-            runtime.block_on(run_change_to(&client, &target, &actions, out, None))
+            runtime.block_on(run_change_to(&client, &target, &actions, quiet, out, None))
         }
         MailboxCommand::Trash { target } => runtime.block_on(run_change_to(
             &client,
             &target,
             &[MailboxAction::Trash],
+            quiet,
             out,
             None,
         )),
@@ -67,6 +70,7 @@ pub fn run<S: AccountStore>(
             &client,
             &target,
             &[MailboxAction::Untrash],
+            quiet,
             out,
             None,
         )),
@@ -234,6 +238,7 @@ pub(super) async fn run_change_to<S: AccountStore>(
     client: &AuthClient<'_, S>,
     target_args: &MailboxTargetArgs,
     actions: &[MailboxAction],
+    quiet: bool,
     out: &mut impl Write,
     user_url: Option<&str>,
 ) -> Result<()> {
@@ -242,6 +247,10 @@ pub(super) async fn run_change_to<S: AccountStore>(
         .await
         .context("failed to list Gmail labels")?;
     let change = LabelChange::resolve(actions, &labels)?;
+    if target_args.query.is_some() {
+        return run_query_change_to(client, target_args, &change, &labels, quiet, out, user_url)
+            .await;
+    }
     let target = resolve_target(client, user_url, target_args).await?;
     let before = get_target_messages(client, user_url, &target)
         .await
@@ -285,10 +294,11 @@ pub(super) async fn run_change_to<S: AccountStore>(
             },
         );
     }
+    let subject = format!("{} {}", target.kind(), target.id());
     writeln!(
         out,
         "{}",
-        change_headline(&change, &target, &labels, target_args.dry_run)
+        change_headline(&change, &subject, &labels, target_args.dry_run)
     )
     .context("failed to write output")?;
     writeln!(out, "{CHANGE_TABLE_HEADER}").context("failed to write output")?;
@@ -310,7 +320,11 @@ async fn resolve_target<S: AccountStore>(
     user_url: &str,
     target_args: &MailboxTargetArgs,
 ) -> Result<MailboxTarget> {
-    let reference = parse_message_reference(&target_args.id);
+    let id = target_args
+        .id
+        .as_deref()
+        .context("a Gmail message ID, thread ID or --query is required")?;
+    let reference = parse_message_reference(id);
     if target_args.thread {
         let thread_id = match reference {
             MessageReference::MessageId(id) => id,
@@ -327,11 +341,10 @@ async fn resolve_target<S: AccountStore>(
 
 pub(super) fn change_headline(
     change: &LabelChange,
-    target: &MailboxTarget,
+    subject: &str,
     labels: &[Label],
     dry_run: bool,
 ) -> String {
-    let subject = format!("{} {}", target.kind(), target.id());
     let (verb, detail) = if change.is_trash() {
         (
             if dry_run { "Would move" } else { "Moved" },
@@ -390,7 +403,7 @@ fn label_type_name(label_type: LabelType) -> &'static str {
     }
 }
 
-fn write_json_line(out: &mut impl Write, value: &impl Serialize) -> Result<()> {
+pub(super) fn write_json_line(out: &mut impl Write, value: &impl Serialize) -> Result<()> {
     serde_json::to_writer(&mut *out, value).context("failed to serialize Gmail output")?;
     writeln!(out).context("failed to write output")?;
     Ok(())

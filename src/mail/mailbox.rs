@@ -1,13 +1,15 @@
 use serde::{Deserialize, Serialize};
 
 use super::label::{find_label, user_resource_url, Label};
-use super::{parse_json_response, MailError, GMAIL_SCOPES};
+use super::{ensure_success_response, parse_json_response, MailError, GMAIL_SCOPES};
 use crate::auth::account::AccountStore;
 use crate::auth::client::AuthClient;
 
 pub const INBOX_LABEL_ID: &str = "INBOX";
 pub const UNREAD_LABEL_ID: &str = "UNREAD";
 pub const TRASH_LABEL_ID: &str = "TRASH";
+pub const BATCH_MODIFY_LIMIT: usize = 1000;
+pub const QUERY_CHANGE_MAX_MESSAGES: u32 = 50;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MailboxAction {
@@ -80,6 +82,14 @@ impl LabelChange {
 
     pub fn is_untrash(&self) -> bool {
         self.remove_label_ids == [TRASH_LABEL_ID] && self.add_label_ids.is_empty()
+    }
+
+    pub fn search_query(&self, query: &str) -> String {
+        if self.remove_label_ids.iter().any(|id| id == TRASH_LABEL_ID) {
+            format!("in:trash ({query})")
+        } else {
+            query.to_string()
+        }
     }
 
     pub fn predict(&self, label_ids: &[String]) -> Vec<String> {
@@ -200,4 +210,36 @@ pub async fn change_target<S: AccountStore>(
         .await
         .map_err(MailError::Auth)?;
     parse_target_messages(target, response).await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchModifyRequest<'a> {
+    ids: &'a [String],
+    #[serde(flatten)]
+    change: &'a LabelChange,
+}
+
+pub async fn change_messages<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    user_url: &str,
+    message_ids: &[String],
+    change: &LabelChange,
+) -> Result<(), MailError> {
+    if message_ids.len() > BATCH_MODIFY_LIMIT {
+        return Err(MailError::InvalidInput(format!(
+            "Gmail changes at most {BATCH_MODIFY_LIMIT} messages per batch"
+        )));
+    }
+    let url = user_resource_url(user_url, &["messages", "batchModify"])?;
+    let body = BatchModifyRequest {
+        ids: message_ids,
+        change,
+    };
+    let response = client
+        .send_with_scopes(client.post(url).json(&body), GMAIL_SCOPES)
+        .await
+        .map_err(MailError::Auth)?;
+    ensure_success_response(response).await?;
+    Ok(())
 }
