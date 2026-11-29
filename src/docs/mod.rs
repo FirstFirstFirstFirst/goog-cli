@@ -15,6 +15,9 @@ pub(crate) mod page_layout;
 mod page_layout_tests;
 pub mod style_template;
 pub(crate) mod suggestion;
+pub(crate) mod tab;
+#[cfg(test)]
+mod tab_tests;
 
 #[cfg(test)]
 mod change_tests;

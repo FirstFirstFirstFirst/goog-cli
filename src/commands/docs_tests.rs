@@ -2349,6 +2349,7 @@ async fn run_insert_text_dry_run_json_emits_request_without_mutating() {
     run_insert_text_to(
         &client,
         InsertTextCommand {
+            tab_id: None,
             document_id: "document-123".into(),
             text: "Hello ".into(),
             selector: InsertTextSelector::PageLine { page: 2, line: 1 },
@@ -2429,6 +2430,7 @@ async fn run_insert_text_dry_run_json_resolves_exact_heading_and_text_selectors(
         run_insert_text_to(
             &client,
             InsertTextCommand {
+                tab_id: None,
                 document_id: "document-123".into(),
                 text: "Hello ".into(),
                 selector,
@@ -2477,6 +2479,7 @@ async fn run_replace_text_dry_run_json_emits_request_without_mutating() {
     run_replace_text_to(
         &client,
         ReplaceTextCommand {
+            tab_id: None,
             document_id: "document-123".into(),
             old_text: "matching text".into(),
             new_text: "updated copy".into(),
@@ -2549,6 +2552,7 @@ async fn run_replace_text_all_dry_run_orders_requests_from_document_end() {
     run_replace_text_to(
         &client,
         ReplaceTextCommand {
+            tab_id: None,
             document_id: "document-123".into(),
             old_text: "Plan".into(),
             new_text: "Strategy".into(),
@@ -2630,6 +2634,7 @@ async fn run_insert_text_posts_resolved_batch_update_request() {
     run_insert_text_to(
         &client,
         InsertTextCommand {
+            tab_id: None,
             document_id: "document-123".into(),
             text: "Hello ".into(),
             selector: InsertTextSelector::PageLine { page: 2, line: 1 },
@@ -2700,6 +2705,7 @@ async fn run_replace_text_posts_selected_match_batch_update_request() {
     run_replace_text_to(
         &client,
         ReplaceTextCommand {
+            tab_id: None,
             document_id: "document-123".into(),
             old_text: "Plan".into(),
             new_text: "Strategy".into(),
@@ -2740,6 +2746,7 @@ async fn run_insert_text_rejects_ambiguous_text_anchor_with_candidates() {
     let result = run_insert_text_to(
         &client,
         InsertTextCommand {
+            tab_id: None,
             document_id: "document-123".into(),
             text: "Hello ".into(),
             selector: InsertTextSelector::BeforeText("Plan".into()),
@@ -2782,6 +2789,7 @@ async fn run_replace_text_rejects_ambiguous_match_with_candidates() {
     let result = run_replace_text_to(
         &client,
         ReplaceTextCommand {
+            tab_id: None,
             document_id: "document-123".into(),
             old_text: "Plan".into(),
             new_text: "Strategy".into(),
@@ -4125,6 +4133,7 @@ async fn run_create_named_range_dry_run_emits_native_request() {
 
 fn create_comment_command(content: &str, selector: RangeSelector) -> CreateCommentCommand {
     CreateCommentCommand {
+        tab_id: None,
         document_id: "document-123".into(),
         content: content.into(),
         selector,
@@ -6011,6 +6020,7 @@ async fn run_map_unified_falls_back_and_maps_successful_account() {
         &store,
         None,
         "document-123".into(),
+        None,
         DocsMapType::All,
         false,
         &mut out,
@@ -6060,6 +6070,7 @@ async fn run_search_text_unified_falls_back_without_changing_json_shape() {
         &store,
         None,
         "document-123".into(),
+        None,
         "Plan".into(),
         true,
         &mut out,
@@ -6111,6 +6122,7 @@ async fn run_get_content_unified_falls_back_without_changing_json_shape() {
         &store,
         None,
         "document-123".into(),
+        None,
         ContentSelector::Entry(3),
         true,
         &mut out,
@@ -6162,6 +6174,7 @@ async fn high_level_docs_unified_commands_do_not_fallback_for_explicit_account()
         &store,
         Some("alice@example.com"),
         "map-document".into(),
+        None,
         DocsMapType::All,
         false,
         &mut Vec::new(),
@@ -6174,6 +6187,7 @@ async fn high_level_docs_unified_commands_do_not_fallback_for_explicit_account()
         &store,
         Some("alice@example.com"),
         "search-document".into(),
+        None,
         "Plan".into(),
         true,
         &mut Vec::new(),
@@ -6186,6 +6200,7 @@ async fn high_level_docs_unified_commands_do_not_fallback_for_explicit_account()
         &store,
         Some("alice@example.com"),
         "content-document".into(),
+        None,
         ContentSelector::Entry(1),
         true,
         &mut Vec::new(),
@@ -7331,6 +7346,7 @@ async fn run_insert_text_with_suggest_sends_suggest_write_mode() {
     run_insert_text_to(
         &client,
         InsertTextCommand {
+            tab_id: None,
             document_id: "document-123".into(),
             text: "Hello ".into(),
             selector: InsertTextSelector::PageLine { page: 2, line: 1 },

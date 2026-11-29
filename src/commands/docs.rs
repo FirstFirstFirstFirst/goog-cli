@@ -64,6 +64,7 @@ use crate::docs::{
     map::RangeSelector,
     style_template::{load_style_template_in, save_style_template_in},
     suggestion::{SuggestionAction, SuggestionSelection},
+    tab::scope_document_to_tab,
     BatchUpdateDocumentOptions, CopyDocumentOptions, CreateDocumentOptions, DocsError,
     GetDocumentOptions, StyleTemplate,
 };
@@ -573,6 +574,7 @@ pub fn run<S: AccountStore>(
         }
         DocsCommand::Map {
             document_id,
+            tab_id,
             type_,
             index,
             entry,
@@ -592,6 +594,7 @@ pub fn run<S: AccountStore>(
                     store,
                     account_override,
                     document_id,
+                    tab_id,
                     selector,
                     json,
                     &mut std::io::stdout(),
@@ -604,6 +607,7 @@ pub fn run<S: AccountStore>(
                     store,
                     account_override,
                     document_id,
+                    tab_id,
                     type_,
                     json,
                     &mut std::io::stdout(),
@@ -617,6 +621,7 @@ pub fn run<S: AccountStore>(
                 DocsTextCommand::Search {
                     document_id,
                     text,
+                    tab_id,
                     json,
                 },
         } => {
@@ -627,6 +632,7 @@ pub fn run<S: AccountStore>(
                 store,
                 account_override,
                 document_id,
+                tab_id,
                 text,
                 json,
                 &mut std::io::stdout(),
@@ -640,6 +646,7 @@ pub fn run<S: AccountStore>(
                     document_id,
                     text,
                     at,
+                    tab_id,
                     suggest,
                     dry_run,
                     json,
@@ -657,6 +664,7 @@ pub fn run<S: AccountStore>(
                     document_id,
                     text,
                     selector,
+                    tab_id,
                     suggest,
                     dry_run,
                     json,
@@ -675,6 +683,7 @@ pub fn run<S: AccountStore>(
                     new_text,
                     match_number,
                     all,
+                    tab_id,
                     suggest,
                     dry_run,
                     json,
@@ -693,6 +702,7 @@ pub fn run<S: AccountStore>(
                     new_text,
                     match_number,
                     all,
+                    tab_id,
                     suggest,
                     dry_run,
                     json,
@@ -1440,6 +1450,7 @@ pub fn run<S: AccountStore>(
         ),
         DocsCommand::CommentCreate {
             document_id,
+            tab_id,
             text,
             deleted,
             mentions,
@@ -1475,6 +1486,7 @@ pub fn run<S: AccountStore>(
                     document_id,
                     content,
                     selector,
+                    tab_id,
                     dry_run,
                     json,
                     required_revision_id,
@@ -1803,17 +1815,19 @@ pub(super) async fn run_map_unified_to<S: AccountStore>(
     store: &S,
     account_override: Option<&str>,
     document_id: String,
+    tab_id: Option<String>,
     map_type: DocsMapType,
     json: bool,
     out: &mut impl Write,
     documents_url: Option<&str>,
     state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
+    let document_map = get_tab_document_map_unified(
         config,
         store,
         account_override,
         document_id,
+        tab_id.as_deref(),
         documents_url,
         state_path,
     )
@@ -1829,8 +1843,10 @@ pub(super) async fn run_compare_to<S: AccountStore>(
     documents_url: Option<&str>,
 ) -> Result<()> {
     validate_executable_sha256(command.required_executable_sha256.as_deref())?;
-    let source_map = get_document_map(client, command.source_document_id, documents_url).await?;
-    let target_map = get_document_map(client, command.target_document_id, documents_url).await?;
+    let source_map =
+        get_all_tabs_document_map(client, command.source_document_id, documents_url).await?;
+    let target_map =
+        get_all_tabs_document_map(client, command.target_document_id, documents_url).await?;
     validate_comparison_revision(
         "source",
         command.required_source_revision_id.as_deref(),
@@ -1902,7 +1918,7 @@ pub(super) async fn run_compare_unified_to<S: AccountStore>(
     validate_executable_sha256(command.required_executable_sha256.as_deref())?;
     let source_account_override = command.source_account.as_deref().or(account_override);
     let target_account_override = command.target_account.as_deref().or(account_override);
-    let (source_map, source_account) = get_document_map_unified_with_account(
+    let (source_document, source_account) = get_document_unified_with_account(
         config,
         store,
         source_account_override,
@@ -1911,7 +1927,8 @@ pub(super) async fn run_compare_unified_to<S: AccountStore>(
         state_path,
     )
     .await?;
-    let (target_map, target_account) = get_document_map_unified_with_account(
+    let source_map = build_document_map(&source_document);
+    let (target_document, target_account) = get_document_unified_with_account(
         config,
         store,
         target_account_override,
@@ -1920,6 +1937,7 @@ pub(super) async fn run_compare_unified_to<S: AccountStore>(
         state_path,
     )
     .await?;
+    let target_map = build_document_map(&target_document);
     validate_comparison_revision(
         "source",
         command.required_source_revision_id.as_deref(),
@@ -1970,17 +1988,19 @@ pub(super) async fn run_search_text_unified_to<S: AccountStore>(
     store: &S,
     account_override: Option<&str>,
     document_id: String,
+    tab_id: Option<String>,
     text: String,
     json: bool,
     out: &mut impl Write,
     documents_url: Option<&str>,
     state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
+    let document_map = get_tab_document_map_unified(
         config,
         store,
         account_override,
         document_id,
+        tab_id.as_deref(),
         documents_url,
         state_path,
     )
@@ -2008,17 +2028,19 @@ pub(super) async fn run_get_content_unified_to<S: AccountStore>(
     store: &S,
     account_override: Option<&str>,
     document_id: String,
+    tab_id: Option<String>,
     selector: ContentSelector,
     json: bool,
     out: &mut impl Write,
     documents_url: Option<&str>,
     state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
+    let document_map = get_tab_document_map_unified(
         config,
         store,
         account_override,
         document_id,
+        tab_id.as_deref(),
         documents_url,
         state_path,
     )
@@ -2034,7 +2056,13 @@ pub(super) async fn run_insert_text_to<S: AccountStore>(
     out: &mut impl Write,
     documents_url: Option<&str>,
 ) -> Result<()> {
-    let document_map = get_document_map(client, command.document_id.clone(), documents_url).await?;
+    let document_map = get_tab_document_map(
+        client,
+        command.document_id.clone(),
+        command.tab_id.as_deref(),
+        documents_url,
+    )
+    .await?;
     let change = prepare_insert_text_change(&document_map, &command)?;
     apply_or_preview_docs_change(
         client,
@@ -2057,11 +2085,12 @@ pub(super) async fn run_insert_text_unified_to<S: AccountStore>(
     documents_url: Option<&str>,
     state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
+    let document_map = get_tab_document_map_unified(
         config,
         store,
         account_override,
         command.document_id.clone(),
+        command.tab_id.as_deref(),
         documents_url,
         state_path,
     )
@@ -2089,7 +2118,13 @@ pub(super) async fn run_replace_text_to<S: AccountStore>(
     out: &mut impl Write,
     documents_url: Option<&str>,
 ) -> Result<()> {
-    let document_map = get_document_map(client, command.document_id.clone(), documents_url).await?;
+    let document_map = get_tab_document_map(
+        client,
+        command.document_id.clone(),
+        command.tab_id.as_deref(),
+        documents_url,
+    )
+    .await?;
     let change = prepare_replace_text_change(&document_map, &command)?;
     apply_or_preview_docs_change(
         client,
@@ -2112,11 +2147,12 @@ pub(super) async fn run_replace_text_unified_to<S: AccountStore>(
     documents_url: Option<&str>,
     state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
+    let document_map = get_tab_document_map_unified(
         config,
         store,
         account_override,
         command.document_id.clone(),
+        command.tab_id.as_deref(),
         documents_url,
         state_path,
     )
@@ -3614,7 +3650,13 @@ pub(super) async fn run_create_comment_to<S: AccountStore>(
     out: &mut impl Write,
     documents_url: Option<&str>,
 ) -> Result<()> {
-    let document_map = get_document_map(client, command.document_id.clone(), documents_url).await?;
+    let document_map = get_tab_document_map(
+        client,
+        command.document_id.clone(),
+        command.tab_id.as_deref(),
+        documents_url,
+    )
+    .await?;
     let change = prepare_create_comment_change(&document_map, &command)?;
     apply_or_preview_docs_change(
         client,
@@ -3637,11 +3679,12 @@ pub(super) async fn run_create_comment_unified_to<S: AccountStore>(
     documents_url: Option<&str>,
     state_path: Option<&Path>,
 ) -> Result<()> {
-    let document_map = get_document_map_unified(
+    let document_map = get_tab_document_map_unified(
         config,
         store,
         account_override,
         command.document_id.clone(),
+        command.tab_id.as_deref(),
         documents_url,
         state_path,
     )
@@ -3765,7 +3808,7 @@ pub(super) async fn run_copy_to<S: AccountStore>(
         .map(str::to_owned);
     let source_map_for_verification = if command.verify_fidelity {
         let source_map =
-            get_document_map(client, command.source_document_id.clone(), documents_url)
+            get_all_tabs_document_map(client, command.source_document_id.clone(), documents_url)
                 .await
                 .context(
                     "failed to map the source Google Docs Document for fidelity verification",
@@ -3830,7 +3873,7 @@ pub(super) async fn run_copy_to<S: AccountStore>(
         let source_map = source_map_for_verification
             .as_ref()
             .context("missing source map for fidelity verification")?;
-        let target_map = get_document_map(client, document_id.to_owned(), documents_url)
+        let target_map = get_all_tabs_document_map(client, document_id.to_owned(), documents_url)
             .await
             .context("failed to map the copied Google Docs Document for fidelity verification")?;
         verified_source_document_title = source_map.title.clone();
@@ -4356,16 +4399,44 @@ async fn apply_docs_change_requests_unified<S: AccountStore>(
     Ok(final_response)
 }
 
+#[cfg(test)]
 async fn get_document_map<S: AccountStore>(
     client: &AuthClient<'_, S>,
     document_id: String,
     documents_url: Option<&str>,
 ) -> Result<DocumentMap> {
-    let options = get_document_options(document_id, None, true, documents_url);
-    let document = get_document(client, &options)
-        .await
-        .context("failed to read Google Docs Document")?;
+    get_tab_document_map(client, document_id, None, documents_url).await
+}
+
+#[cfg(test)]
+async fn get_tab_document_map<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    document_id: String,
+    tab: Option<&str>,
+    documents_url: Option<&str>,
+) -> Result<DocumentMap> {
+    let document = get_document_with_tabs(client, document_id, documents_url).await?;
+    Ok(build_document_map(&scope_document_to_tab(&document, tab)?))
+}
+
+async fn get_all_tabs_document_map<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    document_id: String,
+    documents_url: Option<&str>,
+) -> Result<DocumentMap> {
+    let document = get_document_with_tabs(client, document_id, documents_url).await?;
     Ok(build_document_map(&document))
+}
+
+async fn get_document_with_tabs<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    document_id: String,
+    documents_url: Option<&str>,
+) -> Result<serde_json::Value> {
+    let options = get_document_options(document_id, None, true, documents_url);
+    get_document(client, &options)
+        .await
+        .context("failed to read Google Docs Document")
 }
 
 async fn get_document_map_unified<S: AccountStore>(
@@ -4376,7 +4447,28 @@ async fn get_document_map_unified<S: AccountStore>(
     documents_url: Option<&str>,
     state_path: Option<&Path>,
 ) -> Result<DocumentMap> {
-    Ok(get_document_map_unified_with_account(
+    get_tab_document_map_unified(
+        config,
+        store,
+        account_override,
+        document_id,
+        None,
+        documents_url,
+        state_path,
+    )
+    .await
+}
+
+async fn get_tab_document_map_unified<S: AccountStore>(
+    config: &Config,
+    store: &S,
+    account_override: Option<&str>,
+    document_id: String,
+    tab: Option<&str>,
+    documents_url: Option<&str>,
+    state_path: Option<&Path>,
+) -> Result<DocumentMap> {
+    let (document, _) = get_document_unified_with_account(
         config,
         store,
         account_override,
@@ -4384,21 +4476,21 @@ async fn get_document_map_unified<S: AccountStore>(
         documents_url,
         state_path,
     )
-    .await?
-    .0)
+    .await?;
+    Ok(build_document_map(&scope_document_to_tab(&document, tab)?))
 }
 
-async fn get_document_map_unified_with_account<S: AccountStore>(
+async fn get_document_unified_with_account<S: AccountStore>(
     config: &Config,
     store: &S,
     account_override: Option<&str>,
     document_id: String,
     documents_url: Option<&str>,
     state_path: Option<&Path>,
-) -> Result<(DocumentMap, String)> {
+) -> Result<(serde_json::Value, String)> {
     let options = get_document_options(document_id.clone(), None, true, documents_url);
     let resource_key = resource_key("docs", &document_id);
-    let (document, account) = run_with_docs_unified_access_and_account(
+    run_with_docs_unified_access_and_account(
         config,
         store,
         account_override,
@@ -4407,8 +4499,7 @@ async fn get_document_map_unified_with_account<S: AccountStore>(
         state_path,
     )
     .await
-    .context("failed to read Google Docs Document")?;
-    Ok((build_document_map(&document), account))
+    .context("failed to read Google Docs Document")
 }
 
 pub(super) fn content_selector(
@@ -4650,6 +4741,7 @@ fn document_map_with_entry(document_map: &DocumentMap, entry: &DocumentMapEntry)
         document_id: document_map.document_id.clone(),
         title: document_map.title.clone(),
         revision_id: document_map.revision_id.clone(),
+        tab_id: document_map.tab_id.clone(),
         document_styles: document_map.document_styles.clone(),
         named_styles: document_map.named_styles.clone(),
         breaks: Vec::new(),

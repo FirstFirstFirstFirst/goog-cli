@@ -2,6 +2,8 @@ use anyhow::{bail, Context, Result};
 use serde::Serialize;
 use serde_json::Value;
 
+use super::tab::resolve_tab;
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PageGeometry {
@@ -96,8 +98,7 @@ fn select_document_tab<'a>(
     let tabs = document.get("tabs").and_then(Value::as_array);
     if let Some(tabs) = tabs.filter(|tabs| !tabs.is_empty()) {
         let selected = if let Some(requested_tab_id) = requested_tab_id {
-            find_tab(tabs, requested_tab_id)
-                .with_context(|| format!("Google Docs tab {requested_tab_id:?} was not found"))?
+            resolve_tab(tabs, requested_tab_id)?
         } else {
             &tabs[0]
         };
@@ -116,21 +117,6 @@ fn select_document_tab<'a>(
         bail!("Google Docs response did not include tabs");
     }
     Ok((document, None))
-}
-
-fn find_tab<'a>(tabs: &'a [Value], tab_id: &str) -> Option<&'a Value> {
-    tabs.iter().find_map(|tab| {
-        let matches = tab
-            .get("tabProperties")
-            .and_then(|properties| properties.get("tabId"))
-            .and_then(Value::as_str)
-            == Some(tab_id);
-        matches.then_some(tab).or_else(|| {
-            tab.get("childTabs")
-                .and_then(Value::as_array)
-                .and_then(|children| find_tab(children, tab_id))
-        })
-    })
 }
 
 fn document_mode(document_style: &Value) -> Option<&str> {

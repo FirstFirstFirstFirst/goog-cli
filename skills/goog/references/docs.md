@@ -16,6 +16,7 @@
   - Configure page geometry
   - Protect multi-step edits with revision guards
   - Insert and replace text
+  - Work in one tab
   - Apply styles
   - Internal navigation
   - Images
@@ -442,6 +443,24 @@ target/debug/goog docs text replace DOCUMENT_ID --find 'Draft' --replace 'Final'
 
 Quote selectors and text containing spaces.
 Use ANSI-C shell quoting for intentional newlines.
+
+### Work in one tab
+
+`docs map`, `text search`, `text insert`, `text replace`, and `comment-create` read and edit the document's first tab.
+Pass `--tab-id` with a tab ID such as `t.0` or a tab title to target another tab, including a nested child tab:
+
+```bash
+target/debug/goog docs map DOCUMENT_ID --tab-id 'Appendix'
+target/debug/goog docs text replace DOCUMENT_ID --find 'Draft' --replace 'Final' --tab-id 'Appendix' --dry-run --json
+target/debug/goog docs comment-create DOCUMENT_ID --text 'Check this figure.' --quote 'revenue grew 12%' --tab-id t.abc123
+```
+
+Indexes, entries, pages, and lines are local to the selected tab, so pass the same `--tab-id` to every command in a multistep edit.
+A tab title matches exactly first, then ignoring case.
+When a title matches more than one tab or no tab matches, the command fails and lists every candidate tab ID with its path, such as `Plan > Details`; rerun with the tab ID.
+Selecting a parent tab leaves out its child tabs.
+The edit's request body carries the resolved `tabId` on each location and range.
+`docs get --include-tabs-content` returns every tab, and the style commands take `--tab-id`, `--source-tab-id`, and `--target-tab-id` with tab IDs.
 
 ### Apply styles
 

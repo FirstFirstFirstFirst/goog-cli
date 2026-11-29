@@ -2,12 +2,16 @@ use anyhow::{bail, Context, Result};
 use serde::Serialize;
 use serde_json::Value;
 
+use super::tab::first_tab_id;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentMap {
     pub document_id: Option<String>,
     pub title: Option<String>,
     pub revision_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tab_id: Option<String>,
     pub document_styles: Vec<DocumentTabStyle>,
     pub named_styles: Vec<DocumentTabNamedStyles>,
     pub breaks: Vec<DocumentBreak>,
@@ -315,6 +319,7 @@ pub fn build_document_map(document: &Value) -> DocumentMap {
         document_id: string_field(document, "documentId"),
         title: string_field(document, "title"),
         revision_id: string_field(document, "revisionId"),
+        tab_id: first_tab_id(document),
         document_styles: document_styles(document),
         named_styles: document_named_styles(document),
         breaks,

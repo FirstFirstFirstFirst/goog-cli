@@ -992,6 +992,7 @@ fn docs_map_with_document_id_and_json_flag() {
         Command::Docs {
             command:
                 DocsCommand::Map {
+                    tab_id: None,
                     document_id,
                     type_,
                     index,
@@ -1190,6 +1191,7 @@ fn docs_search_text_with_document_id_text_and_json_flag() {
                 DocsCommand::Text {
                     command:
                         DocsTextCommand::Search {
+                            tab_id: None,
                             document_id,
                             text,
                             json,
@@ -1211,6 +1213,7 @@ fn docs_map_accepts_content_location_selectors() {
         Command::Docs {
             command:
                 DocsCommand::Map {
+                    tab_id: None,
                     document_id,
                     type_,
                     index,
@@ -1281,6 +1284,7 @@ fn docs_insert_text_parses_location_and_write_options() {
     let DocsCommand::Text {
         command:
             DocsTextCommand::Insert {
+                tab_id: None,
                 document_id,
                 text,
                 at,
@@ -1416,6 +1420,7 @@ fn docs_replace_text_parses_match_and_write_options() {
     let DocsCommand::Text {
         command:
             DocsTextCommand::Replace {
+                tab_id: None,
                 document_id,
                 old_text,
                 new_text,
