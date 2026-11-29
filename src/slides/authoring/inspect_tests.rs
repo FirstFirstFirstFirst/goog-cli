@@ -39,6 +39,7 @@ fn test_client(store: &MemoryStore) -> AuthClient<'_, MemoryStore> {
                 active_account: Some("alice@example.com".into()),
                 output: None,
                 telemetry: None,
+                send_mail: None,
             }),
             accounts: vec!["alice@example.com".into()],
         },

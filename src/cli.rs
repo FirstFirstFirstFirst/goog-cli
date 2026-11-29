@@ -111,10 +111,23 @@ const MAIL_DRAFT_HELP: &str = "Editing:
   The draft ID and its Gmail link stay the same.
   Find draft IDs with `goog mail drafts` and check a draft with `goog mail read-draft` before and after an edit.
 
-Replies:
+Replies and forwards:
   --reply-to creates a draft in the replied message's thread.
   To defaults to the message's Reply-To or From address, and Subject defaults to \"Re: <subject>\".
+  Replying to a message you sent goes to that message's recipients.
+  --reply-all also copies the message's other To and Cc recipients, leaving out your own address.
+  --forward quotes the message below your body, keeps its attachments, and defaults Subject to \"Fwd: <subject>\".
   Keep the subject of a reply draft unchanged so Gmail keeps it in the thread.";
+
+const MAIL_SEND_HELP: &str = "Turning sending on:
+  Sending is off until you add `send_mail = true` under [settings] in ~/.goog/config.toml.
+  GOOG_SEND_MAIL=off blocks sending again for one environment, even when the setting is on.
+  --dry-run previews the recipients, subject, thread and attachments without sending, even while sending is off.
+
+Sending:
+  Pass a DRAFT_ID or draft URL to send an existing draft as it stands; edit it first with `goog mail draft DRAFT_ID`.
+  Without a DRAFT_ID, the flags compose a message the same way `goog mail draft` does and send it.
+  --reply-to and --reply-all answer a message in its thread, and --forward quotes a message with its attachments.";
 
 fn parse_mail_draft_id(value: &str) -> Result<String, String> {
     match value {
@@ -3699,6 +3712,9 @@ pub enum MailCommand {
         /// Gmail draft ID or URL to discard
         draft_id: String,
     },
+    /// Send a new message, a reply, a forward, or an existing draft. Off until turned on in config.
+    #[command(after_help = MAIL_SEND_HELP)]
+    Send(Box<MailSendArgs>),
 }
 
 /// Flags for creating a Gmail draft or editing one in place.
@@ -3707,18 +3723,8 @@ pub struct MailDraftArgs {
     /// Gmail draft ID or URL to update. Omit to create a new draft.
     #[arg(value_parser = parse_mail_draft_id)]
     pub draft_id: Option<String>,
-    /// Gmail message ID or URL to reply to. The new draft joins that message's thread.
-    #[arg(long, conflicts_with = "draft_id")]
-    pub reply_to: Option<String>,
-    /// Recipient email address. Repeat for multiple To recipients. On an edit, replaces every To recipient.
-    #[arg(long, required_unless_present_any = ["draft_id", "reply_to"])]
-    pub to: Vec<String>,
-    /// Cc recipient email address. Repeat for multiple Cc recipients. On an edit, replaces every Cc recipient.
-    #[arg(long)]
-    pub cc: Vec<String>,
-    /// Bcc recipient email address. Repeat for multiple Bcc recipients. On an edit, replaces every Bcc recipient.
-    #[arg(long)]
-    pub bcc: Vec<String>,
+    #[command(flatten)]
+    pub compose: MailComposeArgs,
     /// To recipient to add to an existing draft. Repeat for multiple recipients.
     #[arg(long, requires = "draft_id")]
     pub add_to: Vec<String>,
@@ -3728,24 +3734,63 @@ pub struct MailDraftArgs {
     /// Bcc recipient to add to an existing draft. Repeat for multiple recipients.
     #[arg(long, requires = "draft_id")]
     pub add_bcc: Vec<String>,
-    /// Draft subject
-    #[arg(long, required_unless_present_any = ["draft_id", "reply_to"])]
-    pub subject: Option<String>,
-    /// Draft body, @path for a body file, or - for stdin. Plain text unless --html is set.
-    #[arg(long)]
-    pub body: Option<String>,
-    /// Treat the draft body as HTML instead of plain text
-    #[arg(long)]
-    pub html: bool,
-    /// Local file to attach to the draft. Repeat for multiple attachments.
-    #[arg(long)]
-    pub attachment: Vec<String>,
     /// Attachment filename to remove from an existing draft. Repeat for multiple attachments.
     #[arg(long, requires = "draft_id")]
     pub remove_attachment: Vec<String>,
     /// Emit JSON instead of human-readable output
     #[arg(long)]
     pub json: bool,
+}
+
+/// Flags for sending a new message, a reply, a forward, or an existing draft.
+#[derive(Debug, Args)]
+pub struct MailSendArgs {
+    /// Gmail draft ID or URL to send as it stands. Omit to compose and send a new message.
+    #[arg(conflicts_with_all = ["to", "cc", "bcc", "subject", "body", "html", "attachment", "dry_run"])]
+    pub draft_id: Option<String>,
+    #[command(flatten)]
+    pub compose: MailComposeArgs,
+    /// Print the recipients, subject, thread and attachments without sending
+    #[arg(long)]
+    pub dry_run: bool,
+    /// Emit JSON instead of human-readable output
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Message fields shared by `mail draft` and `mail send`.
+#[derive(Debug, Args)]
+pub struct MailComposeArgs {
+    /// Gmail message ID or URL to reply to. The new message joins that message's thread.
+    #[arg(long, conflicts_with = "draft_id")]
+    pub reply_to: Option<String>,
+    /// With --reply-to, also copy the message's other To and Cc recipients, as Reply all does
+    #[arg(long, requires = "reply_to")]
+    pub reply_all: bool,
+    /// Gmail message ID or URL to forward with its attachments. The forward joins that message's thread.
+    #[arg(long, conflicts_with_all = ["draft_id", "reply_to"])]
+    pub forward: Option<String>,
+    /// Recipient email address. Repeat for multiple To recipients. On a draft edit, replaces every To recipient.
+    #[arg(long, required_unless_present_any = ["draft_id", "reply_to"])]
+    pub to: Vec<String>,
+    /// Cc recipient email address. Repeat for multiple Cc recipients. On a draft edit, replaces every Cc recipient.
+    #[arg(long)]
+    pub cc: Vec<String>,
+    /// Bcc recipient email address. Repeat for multiple Bcc recipients. On a draft edit, replaces every Bcc recipient.
+    #[arg(long)]
+    pub bcc: Vec<String>,
+    /// Message subject
+    #[arg(long, required_unless_present_any = ["draft_id", "reply_to", "forward"])]
+    pub subject: Option<String>,
+    /// Message body, @path for a body file, or - for stdin. Plain text unless --html is set.
+    #[arg(long)]
+    pub body: Option<String>,
+    /// Treat the message body as HTML instead of plain text
+    #[arg(long)]
+    pub html: bool,
+    /// Local file to attach. Repeat for multiple attachments.
+    #[arg(long)]
+    pub attachment: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]

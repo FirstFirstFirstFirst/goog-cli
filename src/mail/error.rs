@@ -20,6 +20,16 @@ pub enum MailError {
     #[error("invalid Gmail input: {0}")]
     InvalidInput(String),
 
+    #[error(
+        "sending mail is off for goog. To turn it on, add `send_mail = true` under [settings] in ~/.goog/config.toml. To keep it off, create a draft with `goog mail draft` and send it from Gmail."
+    )]
+    SendingOff,
+
+    #[error(
+        "sending mail is blocked by GOOG_SEND_MAIL=off in this environment. Unset GOOG_SEND_MAIL to allow sending, or create a draft with `goog mail draft` instead."
+    )]
+    SendingBlocked,
+
     #[error("Gmail attachment filename was not found; pass --output")]
     MissingAttachmentFilename,
 

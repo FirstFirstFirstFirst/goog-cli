@@ -5,6 +5,7 @@
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
+use super::address::{same_address, split_addresses};
 use super::MailError;
 
 const MIXED_BOUNDARY: &str = "goog-cli-draft-boundary";
@@ -126,6 +127,20 @@ impl DraftEdit {
     }
 }
 
+fn header_addresses(header: &Option<String>) -> Vec<String> {
+    header.as_deref().map(split_addresses).unwrap_or_default()
+}
+
+fn dedupe_addresses(addresses: &mut Vec<String>) {
+    let mut kept: Vec<String> = Vec::with_capacity(addresses.len());
+    for address in addresses.drain(..) {
+        if !kept.iter().any(|existing| same_address(existing, &address)) {
+            kept.push(address);
+        }
+    }
+    *addresses = kept;
+}
+
 fn replace_unless_empty(current: &mut Vec<String>, replacement: Vec<String>) {
     if !replacement.is_empty() {
         *current = replacement;
@@ -141,17 +156,85 @@ pub struct RepliedMessage {
     pub subject: String,
     pub from: Option<String>,
     pub reply_to: Option<String>,
+    pub to: Option<String>,
+    pub cc: Option<String>,
 }
 
 impl RepliedMessage {
     /// Places a new Draft in this Message's Thread, defaulting the recipient
-    /// and subject when the Draft does not set them.
-    pub fn address_reply(&self, mut message: DraftMessage) -> DraftMessage {
+    /// and subject when the Draft does not set them. A reply to a Message the
+    /// account sent itself goes to that Message's recipients, as in Gmail.
+    pub fn address_reply(&self, own_address: &str, mut message: DraftMessage) -> DraftMessage {
         if message.to.is_empty() {
-            message
-                .to
-                .extend(self.reply_to.clone().or_else(|| self.from.clone()));
+            message.to = self.reply_recipients(own_address);
         }
+        self.join_thread(message)
+    }
+
+    /// Like `address_reply`, and also copies every other To and Cc recipient
+    /// of the replied Message except the account itself, as Reply all does in
+    /// Gmail. Recipients the Draft names are added after them.
+    pub fn address_reply_all(&self, own_address: &str, mut message: DraftMessage) -> DraftMessage {
+        let primary = self.reply_recipients(own_address);
+        let mut to = Vec::new();
+        let mut cc = Vec::new();
+        let others = if self.sent_by(own_address) {
+            to.extend(header_addresses(&self.to));
+            header_addresses(&self.cc)
+        } else {
+            to.extend(primary.iter().cloned());
+            let mut others = header_addresses(&self.to);
+            others.extend(header_addresses(&self.cc));
+            others
+        };
+        to.retain(|address| !same_address(address, own_address));
+        dedupe_addresses(&mut to);
+        for address in others {
+            let seen = to
+                .iter()
+                .chain(cc.iter())
+                .any(|kept| same_address(kept, &address));
+            if !seen && !same_address(&address, own_address) {
+                cc.push(address);
+            }
+        }
+        if to.is_empty() {
+            to = if cc.is_empty() {
+                primary
+            } else {
+                std::mem::take(&mut cc)
+            };
+        }
+        to.append(&mut message.to);
+        cc.append(&mut message.cc);
+        message.to = to;
+        message.cc = cc;
+        self.join_thread(message)
+    }
+
+    fn reply_recipients(&self, own_address: &str) -> Vec<String> {
+        if self.sent_by(own_address) {
+            let recipients = header_addresses(&self.to);
+            if !recipients.is_empty() {
+                return recipients;
+            }
+        }
+        self.reply_to
+            .clone()
+            .or_else(|| self.from.clone())
+            .into_iter()
+            .collect()
+    }
+
+    fn sent_by(&self, own_address: &str) -> bool {
+        self.reply_to.is_none()
+            && self
+                .from
+                .as_deref()
+                .is_some_and(|from| same_address(from, own_address))
+    }
+
+    fn join_thread(&self, mut message: DraftMessage) -> DraftMessage {
         if message.subject.is_empty() {
             message.subject = self.reply_subject();
         }
