@@ -3690,6 +3690,11 @@ pub enum MailCommand {
     /// Create or edit a Gmail draft message
     #[command(after_help = MAIL_DRAFT_HELP)]
     Draft(Box<MailDraftArgs>),
+    /// Discard a Gmail draft, as Discard draft does in Gmail. The draft cannot be recovered.
+    DiscardDraft {
+        /// Gmail draft ID or URL to discard
+        draft_id: String,
+    },
 }
 
 /// Flags for creating a Gmail draft or editing one in place.

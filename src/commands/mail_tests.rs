@@ -1515,6 +1515,51 @@ async fn run_read_draft_renders_recipients_body_attachments_and_link() {
 }
 
 #[tokio::test]
+async fn run_discard_draft_deletes_the_draft() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/gmail/v1/users/me/drafts/draft-123"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let store = MemoryStore::default();
+    let client = test_client(&store);
+    let mut out = Vec::new();
+    let drafts_url = format!("{}/gmail/v1/users/me/drafts", server.uri());
+
+    run_discard_draft_to(&client, "draft-123".into(), &mut out, Some(&drafts_url))
+        .await
+        .unwrap();
+
+    assert_eq!(String::from_utf8(out).unwrap(), "Discarded\tdraft-123\n");
+}
+
+#[tokio::test]
+async fn run_discard_draft_reports_a_missing_draft() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/gmail/v1/users/me/drafts/draft-404"))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let store = MemoryStore::default();
+    let client = test_client(&store);
+    let mut out = Vec::new();
+    let drafts_url = format!("{}/gmail/v1/users/me/drafts", server.uri());
+
+    let error = run_discard_draft_to(&client, "draft-404".into(), &mut out, Some(&drafts_url))
+        .await
+        .unwrap_err();
+
+    assert!(format!("{error:#}").contains("failed to discard Gmail draft"));
+    assert!(out.is_empty());
+}
+
+#[tokio::test]
 async fn run_drafts_lists_draft_summaries() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))

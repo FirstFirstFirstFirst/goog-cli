@@ -533,6 +533,7 @@ goog mail drafts 'subject:status'
 goog mail read-draft DRAFT_ID
 goog mail draft DRAFT_ID --body @./revised.txt
 goog mail draft DRAFT_ID --add-cc lead@example.com --remove-attachment old-report.pdf
+goog mail discard-draft DRAFT_ID
 goog mail download MESSAGE_ID ATTACHMENT_ID --output invoice.pdf
 ```
 

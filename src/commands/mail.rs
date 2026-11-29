@@ -10,12 +10,13 @@ use crate::auth::state::resource_key;
 use crate::auth::unified_access::{AccessFuture, UnifiedAccess};
 use crate::cli::{MailCommand, MailDraftArgs};
 use crate::mail::{
-    create_draft, decode_base64url, download_attachment, draft_web_link, edit_draft, get_draft,
-    get_message, get_replied_message, list_drafts, list_messages, parse_draft_reference,
+    create_draft, decode_base64url, discard_draft, download_attachment, draft_web_link, edit_draft,
+    get_draft, get_message, get_replied_message, list_drafts, list_messages, parse_draft_reference,
     parse_message_reference, resolve_draft_reference, resolve_message_reference,
-    CreateDraftOptions, DownloadAttachmentOptions, DraftAttachment, DraftBody, DraftBodyFormat,
-    DraftEdit, DraftMessage, DraftSummary, EditDraftOptions, GetDraftOptions, GetMessageOptions,
-    ListDraftsOptions, ListMessagesOptions, MailError, MessageReference, MessageSummary,
+    CreateDraftOptions, DiscardDraftOptions, DownloadAttachmentOptions, DraftAttachment, DraftBody,
+    DraftBodyFormat, DraftEdit, DraftMessage, DraftSummary, EditDraftOptions, GetDraftOptions,
+    GetMessageOptions, ListDraftsOptions, ListMessagesOptions, MailError, MessageReference,
+    MessageSummary,
 };
 
 const DEFAULT_LIST_LIMIT: u32 = 10;
@@ -102,6 +103,17 @@ pub fn run<S: AccountStore>(
                 &client,
                 draft_id,
                 json,
+                &mut std::io::stdout(),
+                None,
+            ))
+        }
+        MailCommand::DiscardDraft { draft_id } => {
+            let runtime =
+                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            let client = AuthClient::from_config(config.clone(), store, account_override)?;
+            runtime.block_on(run_discard_draft_to(
+                &client,
+                draft_id,
                 &mut std::io::stdout(),
                 None,
             ))
@@ -249,6 +261,27 @@ pub(super) async fn run_read_draft_to<S: AccountStore>(
         ("Link", json_str(&draft, &["link"])),
     ];
     write_message_markdown(&message, DRAFT_HEADER_FIELDS, &details, out)
+}
+
+pub(super) async fn run_discard_draft_to<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    draft_reference: String,
+    out: &mut impl Write,
+    drafts_url: Option<&str>,
+) -> Result<()> {
+    let draft_id =
+        resolve_draft_reference(client, &parse_draft_reference(&draft_reference), drafts_url)
+            .await
+            .context("failed to find Gmail draft")?;
+    let mut options = DiscardDraftOptions::new(draft_id.clone());
+    if let Some(drafts_url) = drafts_url {
+        options = options.with_drafts_url(drafts_url);
+    }
+    discard_draft(client, &options)
+        .await
+        .context("failed to discard Gmail draft")?;
+    writeln!(out, "Discarded\t{draft_id}").context("failed to write output")?;
+    Ok(())
 }
 
 pub(super) async fn run_draft_create_to<S: AccountStore>(
