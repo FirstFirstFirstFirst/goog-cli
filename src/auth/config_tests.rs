@@ -22,6 +22,7 @@ fn config_with_accounts(active_account: Option<&str>, accounts: &[&str]) -> Conf
             active_account: Some(email.to_string()),
             output: None,
             telemetry: None,
+            send_mail: None,
         }),
         accounts: accounts.iter().copied().map(str::to_string).collect(),
     }

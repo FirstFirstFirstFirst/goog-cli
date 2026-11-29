@@ -8,15 +8,15 @@ use crate::auth::client::AuthClient;
 use crate::auth::config::Config;
 use crate::auth::state::resource_key;
 use crate::auth::unified_access::{AccessFuture, UnifiedAccess};
-use crate::cli::{MailCommand, MailDraftArgs};
+use crate::cli::{MailCommand, MailComposeArgs, MailDraftArgs};
 use crate::mail::{
     create_draft, decode_base64url, discard_draft, download_attachment, draft_web_link, edit_draft,
-    get_draft, get_message, get_replied_message, list_drafts, list_messages, parse_draft_reference,
-    parse_message_reference, resolve_draft_reference, resolve_message_reference,
-    CreateDraftOptions, DiscardDraftOptions, DownloadAttachmentOptions, DraftAttachment, DraftBody,
-    DraftBodyFormat, DraftEdit, DraftMessage, DraftSummary, EditDraftOptions, GetDraftOptions,
-    GetMessageOptions, ListDraftsOptions, ListMessagesOptions, MailError, MessageReference,
-    MessageSummary,
+    get_draft, get_forwarded_message, get_message, get_replied_message, list_drafts, list_messages,
+    parse_draft_reference, parse_message_reference, resolve_draft_reference,
+    resolve_message_reference, CreateDraftOptions, DiscardDraftOptions, DownloadAttachmentOptions,
+    DraftAttachment, DraftBody, DraftBodyFormat, DraftEdit, DraftMessage, DraftSummary,
+    EditDraftOptions, GetDraftOptions, GetMessageOptions, ListDraftsOptions, ListMessagesOptions,
+    MailError, MessageReference, MessageSummary,
 };
 
 const DEFAULT_LIST_LIMIT: u32 = 10;
@@ -121,28 +121,28 @@ pub fn run<S: AccountStore>(
         MailCommand::Draft(draft) => {
             let MailDraftArgs {
                 draft_id,
-                reply_to,
-                to,
-                cc,
-                bcc,
+                compose,
                 add_to,
                 add_cc,
                 add_bcc,
-                subject,
-                body,
-                html,
-                attachment,
                 remove_attachment,
                 json,
             } = *draft;
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             let client = AuthClient::from_config(config.clone(), store, account_override)?;
-            let body = resolve_draft_body(body)?;
-            let attachments = resolve_draft_attachments(attachment)?;
-            let format = draft_body_format(html);
             match draft_id {
                 Some(draft_id) => {
+                    let MailComposeArgs {
+                        to,
+                        cc,
+                        bcc,
+                        subject,
+                        body,
+                        html,
+                        attachment,
+                        ..
+                    } = compose;
                     let edit = DraftEdit {
                         to,
                         cc,
@@ -151,8 +151,9 @@ pub fn run<S: AccountStore>(
                         add_cc,
                         add_bcc,
                         subject,
-                        body: body.map(|body| DraftBody::new(body, format)),
-                        attachments,
+                        body: resolve_draft_body(body)?
+                            .map(|body| DraftBody::new(body, draft_body_format(html))),
+                        attachments: resolve_draft_attachments(attachment)?,
                         remove_attachments: remove_attachment,
                     };
                     runtime.block_on(run_draft_edit_to(
@@ -165,25 +166,104 @@ pub fn run<S: AccountStore>(
                     ))
                 }
                 None => {
-                    let message = DraftMessage {
-                        to,
-                        cc,
-                        bcc,
-                        subject: subject.unwrap_or_default(),
-                        body: DraftBody::new(body.unwrap_or_default(), format),
-                        attachments,
-                        thread: None,
-                    };
+                    let (message, source) = composed_message(compose)?;
                     runtime.block_on(run_draft_create_to(
                         &client,
                         message,
-                        reply_to,
+                        source,
                         json,
                         &mut std::io::stdout(),
                         None,
                     ))
                 }
             }
+        }
+        MailCommand::Send(send) => super::mail_send::run(*send, config, store, account_override),
+    }
+}
+
+/// Where a composed Message comes from: a new Message, a reply to one, or a
+/// forward of one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum MessageSource {
+    New,
+    Reply { message: String, all: bool },
+    Forward(String),
+}
+
+/// Reads the compose flags into a Message, with the body and attachment files
+/// loaded, and the Message it answers or forwards.
+pub(super) fn composed_message(compose: MailComposeArgs) -> Result<(DraftMessage, MessageSource)> {
+    let MailComposeArgs {
+        reply_to,
+        reply_all,
+        forward,
+        to,
+        cc,
+        bcc,
+        subject,
+        body,
+        html,
+        attachment,
+    } = compose;
+    let source = match (reply_to, forward) {
+        (Some(message), _) => MessageSource::Reply {
+            message,
+            all: reply_all,
+        },
+        (None, Some(message)) => MessageSource::Forward(message),
+        (None, None) => MessageSource::New,
+    };
+    let message = DraftMessage {
+        to,
+        cc,
+        bcc,
+        subject: subject.unwrap_or_default(),
+        body: DraftBody::new(
+            resolve_draft_body(body)?.unwrap_or_default(),
+            draft_body_format(html),
+        ),
+        attachments: resolve_draft_attachments(attachment)?,
+        thread: None,
+    };
+    Ok((message, source))
+}
+
+/// Addresses a composed Message from its source: a reply joins the replied
+/// Message's Thread, and a forward quotes the forwarded Message.
+pub(super) async fn address_message<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    message: DraftMessage,
+    source: MessageSource,
+    messages_url: Option<&str>,
+) -> Result<DraftMessage> {
+    let reference = match &source {
+        MessageSource::New => return Ok(message),
+        MessageSource::Reply { message, .. } | MessageSource::Forward(message) => {
+            parse_message_reference(message)
+        }
+    };
+    let message_id = resolve_message_reference(client, &reference, messages_url)
+        .await
+        .context("failed to resolve Gmail message reference")?;
+    match source {
+        MessageSource::New => Ok(message),
+        MessageSource::Reply { all, .. } => {
+            let replied = get_replied_message(client, &message_id, messages_url)
+                .await
+                .context("failed to read the Gmail message to reply to")?;
+            let own_address = client.account_email();
+            Ok(if all {
+                replied.address_reply_all(own_address, message)
+            } else {
+                replied.address_reply(own_address, message)
+            })
+        }
+        MessageSource::Forward(_) => {
+            let forwarded = get_forwarded_message(client, &message_id, messages_url)
+                .await
+                .context("failed to read the Gmail message to forward")?;
+            Ok(forwarded.address_forward(message))
         }
     }
 }
@@ -286,23 +366,14 @@ pub(super) async fn run_discard_draft_to<S: AccountStore>(
 
 pub(super) async fn run_draft_create_to<S: AccountStore>(
     client: &AuthClient<'_, S>,
-    mut message: DraftMessage,
-    reply_to: Option<String>,
+    message: DraftMessage,
+    source: MessageSource,
     json: bool,
     out: &mut impl Write,
     drafts_url: Option<&str>,
 ) -> Result<()> {
-    if let Some(reply_to) = reply_to {
-        let messages_url = drafts_url.map(|url| url.replace("/drafts", "/messages"));
-        let reference = parse_message_reference(&reply_to);
-        let message_id = resolve_message_reference(client, &reference, messages_url.as_deref())
-            .await
-            .context("failed to resolve Gmail message reference")?;
-        let replied = get_replied_message(client, &message_id, messages_url.as_deref())
-            .await
-            .context("failed to read the Gmail message to reply to")?;
-        message = replied.address_reply(message);
-    }
+    let messages_url = drafts_url.map(|url| url.replace("/drafts", "/messages"));
+    let message = address_message(client, message, source, messages_url.as_deref()).await?;
     let mut options = CreateDraftOptions::new(message);
     if let Some(drafts_url) = drafts_url {
         options = options.with_drafts_url(drafts_url);
@@ -347,7 +418,7 @@ fn with_draft_link(mut draft: serde_json::Value, account_email: &str) -> serde_j
     draft
 }
 
-fn json_str(value: &serde_json::Value, path: &[&str]) -> String {
+pub(super) fn json_str(value: &serde_json::Value, path: &[&str]) -> String {
     path.iter()
         .try_fold(value, |value, key| value.get(*key))
         .and_then(serde_json::Value::as_str)
@@ -821,7 +892,11 @@ fn write_summary_table(summaries: &[MessageSummary], out: &mut impl Write) -> Re
     Ok(())
 }
 
-fn write_json_line(out: &mut impl Write, value: &serde_json::Value, context: &str) -> Result<()> {
+pub(super) fn write_json_line(
+    out: &mut impl Write,
+    value: &serde_json::Value,
+    context: &str,
+) -> Result<()> {
     serde_json::to_writer(&mut *out, value).context(context.to_string())?;
     writeln!(out).context("failed to write output")?;
     Ok(())

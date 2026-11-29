@@ -30,6 +30,7 @@ fn config() -> Config {
             active_account: Some("active@example.com".to_string()),
             output: None,
             telemetry: None,
+            send_mail: None,
         }),
         oauth_app: None,
     }

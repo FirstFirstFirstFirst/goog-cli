@@ -20,6 +20,7 @@ fn test_config() -> Config {
             active_account: Some("alice@example.com".into()),
             output: None,
             telemetry: None,
+            send_mail: None,
         }),
         accounts: vec!["alice@example.com".into()],
     }

@@ -1,6 +1,16 @@
+mod address;
 pub mod draft;
 pub mod draft_reference;
 pub mod error;
+mod forward;
+mod send;
+
+#[cfg(test)]
+mod draft_tests;
+#[cfg(test)]
+mod forward_tests;
+#[cfg(test)]
+mod send_tests;
 
 pub use draft::{
     DraftAttachment, DraftBody, DraftBodyFormat, DraftEdit, DraftMessage, DraftThread,
@@ -8,6 +18,11 @@ pub use draft::{
 };
 pub use draft_reference::{draft_web_link, parse_draft_reference, DraftReference};
 pub use error::MailError;
+pub use forward::{get_forwarded_message, ForwardedMessage};
+pub use send::{
+    ensure_sending_allowed, send_draft, send_message, SendDraftOptions, SendMessageOptions,
+    SEND_MAIL_ENV_VAR,
+};
 
 use base64::Engine;
 use reqwest::{Response, StatusCode};
@@ -384,6 +399,16 @@ impl UpdateDraftOptions {
 }
 
 fn draft_request_body(draft_id: Option<&str>, message: &DraftMessage) -> Result<Value, MailError> {
+    let mut body = serde_json::json!({ "message": gmail_message_body(message)? });
+    if let Some(draft_id) = draft_id {
+        body["id"] = Value::String(draft_id.to_string());
+    }
+    Ok(body)
+}
+
+/// The Gmail API Message resource for a composed Message: its RFC 2822 form
+/// and, for replies and forwards, the Thread it joins.
+fn gmail_message_body(message: &DraftMessage) -> Result<Value, MailError> {
     let raw = build_draft_raw_message(message)?;
     let mut gmail_message = serde_json::json!({
         "raw": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw)
@@ -391,11 +416,7 @@ fn draft_request_body(draft_id: Option<&str>, message: &DraftMessage) -> Result<
     if let Some(thread) = &message.thread {
         gmail_message["threadId"] = Value::String(thread.thread_id.clone());
     }
-    let mut body = serde_json::json!({ "message": gmail_message });
-    if let Some(draft_id) = draft_id {
-        body["id"] = Value::String(draft_id.to_string());
-    }
-    Ok(body)
+    Ok(gmail_message)
 }
 
 /// Changes an existing Draft in place, keeping every field, attachment and
@@ -787,16 +808,7 @@ pub async fn edit_draft<S: AccountStore>(
     } = existing.message;
 
     let messages_url = sibling_url(&options.drafts_url, "messages")?;
-    for part in payload.parts_missing_data() {
-        let attachment_id = part
-            .body
-            .attachment_id
-            .clone()
-            .expect("parts missing data carry an attachment ID");
-        let attachment_options = DownloadAttachmentOptions::new(&message_id, attachment_id)
-            .with_messages_url(messages_url.as_str());
-        part.body.data = Some(fetch_attachment_data(client, &attachment_options).await?);
-    }
+    hydrate_attachment_data(client, messages_url.as_str(), &message_id, &mut payload).await?;
 
     let message = options
         .edit
@@ -944,7 +956,15 @@ pub async fn get_replied_message<S: AccountStore>(
     {
         let mut query = url.query_pairs_mut();
         query.append_pair("format", "metadata");
-        for header in ["Message-ID", "References", "Subject", "From", "Reply-To"] {
+        for header in [
+            "Message-ID",
+            "References",
+            "Subject",
+            "From",
+            "Reply-To",
+            "To",
+            "Cc",
+        ] {
             query.append_pair("metadataHeaders", header);
         }
         query.append_pair("fields", "threadId,payload(headers(name,value))");
@@ -962,6 +982,8 @@ pub async fn get_replied_message<S: AccountStore>(
         subject: header_value(headers, "subject").unwrap_or_default(),
         from: header_value(headers, "from"),
         reply_to: header_value(headers, "reply-to"),
+        to: header_value(headers, "to"),
+        cc: header_value(headers, "cc"),
     })
 }
 
@@ -1017,6 +1039,27 @@ async fn fetch_attachment_data<S: AccountStore>(
         .map_err(MailError::Auth)?;
     let payload: AttachmentPayload = parse_json_response(response).await?;
     Ok(payload.data)
+}
+
+/// Downloads the data of every part Gmail stores behind an attachment ID, so
+/// the payload can be rebuilt into a new Message.
+async fn hydrate_attachment_data<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    messages_url: &str,
+    message_id: &str,
+    payload: &mut PayloadPart,
+) -> Result<(), MailError> {
+    for part in payload.parts_missing_data() {
+        let attachment_id = part
+            .body
+            .attachment_id
+            .clone()
+            .expect("parts missing data carry an attachment ID");
+        let attachment_options = DownloadAttachmentOptions::new(message_id, attachment_id)
+            .with_messages_url(messages_url);
+        part.body.data = Some(fetch_attachment_data(client, &attachment_options).await?);
+    }
+    Ok(())
 }
 
 /// Builds a sibling Gmail API collection URL, such as `messages` next to `drafts`.

@@ -45,6 +45,8 @@ pub struct SettingsConfig {
     pub output: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub telemetry: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub send_mail: Option<bool>,
 }
 
 impl Config {

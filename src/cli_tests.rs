@@ -9,7 +9,7 @@ use crate::cli::{
     DocsFootnoteCommand, DocsHeaderCommand, DocsImageCommand, DocsListCommand, DocsListType,
     DocsMapType, DocsNamedRangeCommand, DocsParagraphAlignment, DocsStyleCommand, DocsTableCommand,
     DocsTextCommand, DriveCommand, DriveListType, DriveOfficeConversionTarget, MailCommand,
-    MailDraftArgs, SheetsBorderEdge, SheetsBorderStyle, SheetsCommand,
+    MailComposeArgs, MailDraftArgs, SheetsBorderEdge, SheetsBorderStyle, SheetsCommand,
     SheetsConditionalFormatCondition, SheetsDimension, SheetsHorizontalAlignment,
     SheetsInsertDataOption, SheetsMergeType, SheetsNumberFormatType, SheetsPasteOrientation,
     SheetsPasteType, SheetsSheetCommand, SheetsSortOrder, SheetsTableInputFormat,
@@ -3536,14 +3536,18 @@ fn mail_draft_create_with_body_flags() {
         } => {
             let MailDraftArgs {
                 draft_id,
-                to,
-                cc,
-                bcc,
-                subject,
-                body,
-                html,
-                attachment,
                 json,
+                compose:
+                    MailComposeArgs {
+                        to,
+                        cc,
+                        bcc,
+                        subject,
+                        body,
+                        html,
+                        attachment,
+                        ..
+                    },
                 ..
             } = *draft;
             assert!(draft_id.is_none());
@@ -3586,8 +3590,8 @@ fn mail_draft_create_with_attachment_paths() {
         } => {
             let MailDraftArgs {
                 draft_id,
-                attachment,
                 json,
+                compose: MailComposeArgs { attachment, .. },
                 ..
             } = *draft;
             assert!(draft_id.is_none());
@@ -3636,14 +3640,18 @@ fn mail_draft_edit_with_body_and_attachment_paths() {
         } => {
             let MailDraftArgs {
                 draft_id,
-                to,
-                cc,
-                bcc,
-                subject,
-                body,
-                html,
-                attachment,
                 json,
+                compose:
+                    MailComposeArgs {
+                        to,
+                        cc,
+                        bcc,
+                        subject,
+                        body,
+                        html,
+                        attachment,
+                        ..
+                    },
                 ..
             } = *draft;
             assert_eq!(draft_id.as_deref(), Some("draft-123"));
@@ -3680,12 +3688,13 @@ fn mail_draft_edit_accepts_only_the_changed_fields() {
         } => {
             let MailDraftArgs {
                 draft_id,
-                to,
                 add_to,
                 add_cc,
-                subject,
-                body,
                 remove_attachment,
+                compose:
+                    MailComposeArgs {
+                        to, subject, body, ..
+                    },
                 ..
             } = *draft;
             assert_eq!(draft_id.as_deref(), Some("draft-123"));
@@ -3741,9 +3750,13 @@ fn mail_draft_reply_defaults_recipient_and_subject() {
             command: MailCommand::Draft(draft),
         } => {
             let MailDraftArgs {
-                reply_to,
-                to,
-                subject,
+                compose:
+                    MailComposeArgs {
+                        reply_to,
+                        to,
+                        subject,
+                        ..
+                    },
                 ..
             } = *draft;
             assert_eq!(reply_to.as_deref(), Some("message-123"));

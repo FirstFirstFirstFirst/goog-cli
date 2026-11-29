@@ -4,6 +4,7 @@ pub mod docs;
 pub mod drive;
 mod drive_location;
 pub mod mail;
+mod mail_send;
 pub mod sheets;
 pub mod slides;
 
@@ -17,6 +18,8 @@ mod docs_tests;
 mod drive_location_tests;
 #[cfg(test)]
 mod drive_tests;
+#[cfg(test)]
+mod mail_send_tests;
 #[cfg(test)]
 mod mail_tests;
 #[cfg(test)]
