@@ -7619,3 +7619,115 @@ async fn run_suggestion_action_does_not_write_for_unknown_ids_or_when_nothing_is
     );
     assert_eq!(server.received_requests().await.unwrap().len(), 1);
 }
+
+fn markdown_export_document() -> serde_json::Value {
+    serde_json::json!({
+        "documentId": "document-123",
+        "tabs": [
+            {
+                "tabProperties": { "tabId": "t.0", "title": "Overview" },
+                "documentTab": { "body": { "content": [
+                    { "paragraph": {
+                        "elements": [{ "textRun": { "content": "Overview body\n" } }],
+                        "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+                    } }
+                ] } }
+            },
+            {
+                "tabProperties": { "tabId": "t.1", "title": "Plan" },
+                "documentTab": { "body": { "content": [
+                    { "paragraph": {
+                        "elements": [{ "textRun": { "content": "Plan\n" } }],
+                        "paragraphStyle": { "namedStyleType": "HEADING_1" }
+                    } },
+                    { "paragraph": {
+                        "elements": [{ "textRun": { "content": "Underlined\n", "textStyle": { "underline": true } } }],
+                        "paragraphStyle": { "namedStyleType": "NORMAL_TEXT" }
+                    } }
+                ] } }
+            }
+        ]
+    })
+}
+
+async fn mount_markdown_export_document(server: &MockServer) {
+    Mock::given(method("GET"))
+        .and(path("/docs/v1/documents/document-123"))
+        .and(query_param("includeTabsContent", "true"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(markdown_export_document()))
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn run_export_markdown_prints_one_tab_and_reports_losses_on_stderr() {
+    let server = MockServer::start().await;
+    mount_markdown_export_document(&server).await;
+    let temp_dir = tempfile::tempdir().unwrap();
+    let state_path = temp_dir.path().join("state.toml");
+    let documents_url = format!("{}/docs/v1/documents", server.uri());
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+
+    run_export_markdown_unified_to(
+        &multi_account_config(),
+        &multi_account_store(),
+        Some("alice@example.com"),
+        ExportMarkdownCommand {
+            document_id: "document-123".into(),
+            tab_id: Some("plan".into()),
+            output: None,
+        },
+        &mut out,
+        &mut err,
+        Some(&documents_url),
+        Some(&state_path),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(String::from_utf8(out).unwrap(), "# Plan\n\nUnderlined\n");
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "warning: underline has no Markdown form and was dropped (1)\n"
+    );
+}
+
+#[tokio::test]
+async fn run_export_markdown_writes_every_tab_to_a_file() {
+    let server = MockServer::start().await;
+    mount_markdown_export_document(&server).await;
+    let temp_dir = tempfile::tempdir().unwrap();
+    let state_path = temp_dir.path().join("state.toml");
+    let output = temp_dir.path().join("document.md");
+    let documents_url = format!("{}/docs/v1/documents", server.uri());
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+
+    run_export_markdown_unified_to(
+        &multi_account_config(),
+        &multi_account_store(),
+        Some("alice@example.com"),
+        ExportMarkdownCommand {
+            document_id: "document-123".into(),
+            tab_id: None,
+            output: Some(output.clone()),
+        },
+        &mut out,
+        &mut err,
+        Some(&documents_url),
+        Some(&state_path),
+    )
+    .await
+    .unwrap();
+
+    let markdown = std::fs::read_to_string(&output).unwrap();
+    assert_eq!(
+        markdown,
+        "<!-- goog:tab [\"Overview\"] -->\n\nOverview body\n\n<!-- goog:tab [\"Plan\"] -->\n\n# Plan\n\nUnderlined\n"
+    );
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        format!("{}\t{}\n", output.display(), markdown.len())
+    );
+}

@@ -244,6 +244,8 @@ goog docs list --limit 20
 goog docs create "Q3 Report"
 goog docs create "Q3 Report" --folder FOLDER_ID
 goog docs export-text DOCUMENT_ID
+goog docs export-markdown DOCUMENT_ID > report.md
+goog docs export-markdown DOCUMENT_ID --tab-id "Appendix" --output ./appendix.md
 goog docs copy SOURCE_DOCUMENT_ID "Q3 Report from template"
 goog docs copy SOURCE_DOCUMENT_ID "Q3 Report from template" --folder FOLDER_ID
 goog docs export-pdf DOCUMENT_ID --output ./q3-report.pdf
@@ -288,6 +290,12 @@ goog docs batch-update DOCUMENT_ID --requests ./requests.json
 Pass `--tab-id` with a tab ID or a tab title to work on another tab, including a child tab.
 A title matches exactly first, then ignoring case.
 When a title matches more than one tab, or no tab matches, the command stops and lists the tabs with their IDs.
+
+`docs export-markdown` turns a Document into Markdown on stdout, or into a file with `--output`.
+Headings, bold, italic, strikethrough, links, nested bullet and numbered lists, tables, monospace text as code, images and footnotes come through.
+Without `--tab-id` every tab is exported, and a Document with more than one tab gets a `<!-- goog:tab ["Tab"] -->` line before each tab; with `--tab-id` only that tab's own body is exported.
+Anything Markdown cannot express, such as underline, page breaks or merged table cells, is listed on stderr with a count.
+Image links point to Google-hosted URLs that expire about 30 minutes after export.
 
 `docs comment-create` adds a comment anchored to Document text, the same way a comment added in the Docs editor is anchored.
 The text is highlighted, the comment card sits next to it in the margin, and the comments panel shows the quoted text.

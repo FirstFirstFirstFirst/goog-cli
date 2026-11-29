@@ -2245,6 +2245,7 @@ impl DocsCommand {
         let document_id = match self {
             DocsCommand::Create { .. } | DocsCommand::List { .. } => return,
             DocsCommand::ExportText { document_id } => document_id,
+            DocsCommand::ExportMarkdown { document_id, .. } => document_id,
             DocsCommand::Copy {
                 source_document_id, ..
             } => source_document_id,
@@ -2367,6 +2368,36 @@ Notes:
     ExportText {
         /// Google Docs Document ID or URL to export
         document_id: String,
+    },
+    /// Export a Document, or one tab of it, as Markdown
+    #[command(after_long_help = "Output shape:
+  Without --output, prints the Markdown to stdout.
+  With --output, writes the Markdown to that file and prints the path and byte count, tab-separated.
+  Anything Markdown cannot express is listed on stderr as a warning with a count; stdout stays pure Markdown.
+
+Mapping:
+  Heading 1 to 6 become # to ######; Title becomes # and Subtitle a plain paragraph.
+  Bold, italic and strikethrough become **, * and ~~; web links become [text](url).
+  Text in a monospace font (such as Courier New or Roboto Mono) becomes `code`; paragraphs entirely in a monospace font become a fenced code block.
+  Bullet and numbered lists keep their nesting, and numbered lists keep their numbers.
+  Tables become pipe tables with the first row as the header.
+  Images become ![alt](url) links to Google-hosted image URLs, which expire about 30 minutes after export.
+  Footnotes become [^1] references with definitions after each tab.
+
+Notes:
+  Without --tab-id, every tab is exported in order, including child tabs; when the Document has more than one tab, each tab starts with a <!-- goog:tab [\"Parent\",\"Child\"] --> marker line.
+  --tab-id accepts a tab ID or a tab title and exports only that tab's own body, without its child tabs.
+  Underline, page breaks, equations, tables of contents, merged cells and links to headings or bookmarks have no Markdown form; each is reported on stderr.
+  DOCUMENT_ID also accepts a full Google Docs or Drive URL.")]
+    ExportMarkdown {
+        /// Google Docs Document ID or URL to export
+        document_id: String,
+        /// Document tab ID or title to export; defaults to every tab
+        #[arg(long, value_name = "TAB")]
+        tab_id: Option<String>,
+        /// Destination Markdown file; defaults to stdout
+        #[arg(long, short)]
+        output: Option<String>,
     },
     /// Copy an existing Google Doc as a reusable template
     #[command(after_long_help = "Output shape:

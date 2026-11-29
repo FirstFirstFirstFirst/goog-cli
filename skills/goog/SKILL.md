@@ -89,6 +89,7 @@ Read [Google Drive](references/drive.md) before Drive work.
 - `goog docs map`, `text`, and `comment-create` take `--tab-id` with a tab ID or title to work on a tab other than the first.
 - `goog docs compare` checks semantic fidelity between documents.
 - `goog docs export-pdf` supports page-level visual inspection.
+- `goog docs export-markdown` exports a Document, or one tab with `--tab-id`, as Markdown.
 - `goog docs batch-update` is the raw fallback when no high-level command fits.
 
 Read [Google Docs](references/docs.md) before Docs work.

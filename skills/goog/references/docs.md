@@ -17,6 +17,7 @@
   - Protect multi-step edits with revision guards
   - Insert and replace text
   - Work in one tab
+  - Export as Markdown
   - Apply styles
   - Internal navigation
   - Images
@@ -60,6 +61,7 @@
 - Use `goog docs comment-create` to mark changed or removed text with a comment anchored to the text.
 - Use `--suggest` on `goog docs text insert` and `text replace` when the owner should accept or reject each change, and `goog docs suggestions` with `suggestion-accept`, `suggestion-reject`, and `suggestion-delete` to review suggestions.
 - Use `goog docs export-pdf` for page-level visual QA.
+- Use `goog docs export-markdown` to read a Document, or one tab, as Markdown.
 
 Use `goog docs batch-update` only when no high-level command supports the required operation.
 Keep any temporary JSON request body in task-local scratch space and remove it after verification.
@@ -462,6 +464,33 @@ Selecting a parent tab leaves out its child tabs.
 The edit's request body carries the resolved `tabId` on each location and range.
 `docs get --include-tabs-content` returns every tab, and the style commands take `--tab-id`, `--source-tab-id`, and `--target-tab-id` with tab IDs.
 
+### Export as Markdown
+
+`docs export-markdown` builds Markdown from the Docs structure and prints it to stdout, or writes it to `--output` and prints the path and byte count:
+
+```bash
+target/debug/goog docs export-markdown DOCUMENT_ID > document.md
+target/debug/goog docs export-markdown DOCUMENT_ID --tab-id 'Appendix' --output ./appendix.md
+```
+
+Heading 1 to 6 become `#` to `######`.
+A Title paragraph becomes `#` and a Subtitle paragraph a plain paragraph, and both are reported.
+Bold, italic and strikethrough become `**`, `*` and `~~`, and web links become `[text](url)`.
+Text in a monospace font such as Courier New or Roboto Mono becomes `code`, and consecutive paragraphs entirely in a monospace font become one fenced code block.
+Bullet lists use `-`, numbered lists keep their numbers, and nesting is indented under the parent item.
+Tables become pipe tables with the first row as the header, and several paragraphs in one cell are joined with `<br>`.
+Images become `![alt](url)`, using the image title or description as alt text.
+Footnotes become `[^1]` with definitions after each tab.
+A line break inside a paragraph (Shift+Enter) becomes a Markdown hard break.
+
+Without `--tab-id` every tab is exported in order, including child tabs.
+When the Document has more than one tab, each tab starts with a marker line holding its title path as JSON, such as `<!-- goog:tab ["Plan","Details"] -->`.
+With `--tab-id` only that tab's own body is exported, without a marker and without its child tabs.
+
+Every loss is written to stderr as `warning: ... (count)`, so stdout stays pure Markdown.
+Underline, superscript, subscript, page and column breaks, equations, tables of contents, drawings, merged cells, block content inside cells, links to headings or bookmarks, and pending suggestions are reported this way.
+Image links point to Google-hosted URLs that expire about 30 minutes after export, so download any image you need to keep.
+
 ### Apply styles
 
 Build the document hierarchy with native paragraph styles, then add only the explicit typography and layout properties the design requires:
@@ -756,6 +785,7 @@ target/debug/goog docs break section --help
 target/debug/goog docs copy --help
 target/debug/goog docs compare --help
 target/debug/goog docs export-pdf --help
+target/debug/goog docs export-markdown --help
 target/debug/goog docs style named --help
 target/debug/goog docs style page --help
 target/debug/goog docs style copy-named --help

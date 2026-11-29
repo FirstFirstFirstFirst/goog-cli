@@ -10,6 +10,9 @@ pub(crate) mod image_staging;
 #[cfg(test)]
 mod image_staging_tests;
 pub mod map;
+pub mod markdown;
+#[cfg(test)]
+mod markdown_tests;
 pub(crate) mod page_layout;
 #[cfg(test)]
 mod page_layout_tests;
