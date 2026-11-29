@@ -108,13 +108,15 @@ pub fn run<S: AccountStore>(
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_ls_command_to(
                 ctx,
-                type_.into(),
-                limit,
-                all,
-                ListQuery {
-                    parent: folder,
-                    name,
-                    show_all,
+                DriveListRequest {
+                    kind: type_.into(),
+                    limit,
+                    all,
+                    query: ListQuery {
+                        parent: folder,
+                        name,
+                        show_all,
+                    },
                 },
                 json,
                 quiet,
@@ -413,131 +415,52 @@ impl From<DriveListType> for DriveListKind {
     }
 }
 
-pub(super) async fn run_docs_list_command_to<S: AccountStore>(
-    ctx: &CommandContext<'_, S>,
-    limit: Option<u32>,
-    all: bool,
-    folder: Option<String>,
-    json: bool,
-    quiet: bool,
-    out: &mut impl Write,
-    err: &mut impl Write,
-    files_url: Option<&str>,
-) -> Result<()> {
-    run_resource_list_command_to(
-        ctx,
-        DriveListKind::Docs,
-        limit,
-        all,
-        folder,
-        json,
-        quiet,
-        out,
-        err,
-        files_url,
-    )
-    .await
+/// What a Drive list command asks for: the kind of item, how many, and
+/// which items to match.
+#[derive(Debug, Clone)]
+pub(super) struct DriveListRequest {
+    pub(super) kind: DriveListKind,
+    pub(super) limit: Option<u32>,
+    pub(super) all: bool,
+    pub(super) query: ListQuery,
 }
 
-pub(super) async fn run_sheets_list_command_to<S: AccountStore>(
-    ctx: &CommandContext<'_, S>,
-    limit: Option<u32>,
-    all: bool,
-    folder: Option<String>,
-    json: bool,
-    quiet: bool,
-    out: &mut impl Write,
-    err: &mut impl Write,
-    files_url: Option<&str>,
-) -> Result<()> {
-    run_resource_list_command_to(
-        ctx,
-        DriveListKind::Sheets,
-        limit,
-        all,
-        folder,
-        json,
-        quiet,
-        out,
-        err,
-        files_url,
-    )
-    .await
-}
-
-pub(super) async fn run_slides_list_command_to<S: AccountStore>(
-    ctx: &CommandContext<'_, S>,
-    limit: Option<u32>,
-    all: bool,
-    folder: Option<String>,
-    json: bool,
-    quiet: bool,
-    out: &mut impl Write,
-    err: &mut impl Write,
-    files_url: Option<&str>,
-) -> Result<()> {
-    run_resource_list_command_to(
-        ctx,
-        DriveListKind::Slides,
-        limit,
-        all,
-        folder,
-        json,
-        quiet,
-        out,
-        err,
-        files_url,
-    )
-    .await
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn run_resource_list_command_to<S: AccountStore>(
-    ctx: &CommandContext<'_, S>,
-    kind: DriveListKind,
-    limit: Option<u32>,
-    all: bool,
-    folder: Option<String>,
-    json: bool,
-    quiet: bool,
-    out: &mut impl Write,
-    err: &mut impl Write,
-    files_url: Option<&str>,
-) -> Result<()> {
-    let query = ListQuery {
-        parent: folder,
-        ..ListQuery::default()
-    };
-    run_list_unified_to(
-        ctx, kind, limit, all, query, json, quiet, out, err, files_url,
-    )
-    .await
+impl DriveListRequest {
+    /// A list of one kind of item, inside the given folder or anywhere in
+    /// Drive when no folder is given.
+    pub(super) fn in_folder(
+        kind: DriveListKind,
+        limit: Option<u32>,
+        all: bool,
+        folder: Option<String>,
+    ) -> Self {
+        Self {
+            kind,
+            limit,
+            all,
+            query: ListQuery {
+                parent: folder,
+                ..ListQuery::default()
+            },
+        }
+    }
 }
 
 pub(super) async fn run_ls_command_to<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
-    kind: DriveListKind,
-    limit: Option<u32>,
-    all: bool,
-    mut query: ListQuery,
+    mut request: DriveListRequest,
     json: bool,
     quiet: bool,
     out: &mut impl Write,
     err: &mut impl Write,
     files_url: Option<&str>,
 ) -> Result<()> {
-    if query.parent.is_none() && query.name.is_none() {
-        query.parent = Some("root".into());
+    if request.query.parent.is_none() && request.query.name.is_none() {
+        request.query.parent = Some("root".into());
         let client = AuthClient::from_config(ctx.config.clone(), ctx.store, ctx.account_override)?;
-        return run_list_items_to(
-            &client, kind, limit, all, &query, json, quiet, out, err, files_url,
-        )
-        .await;
+        return run_list_items_to(&client, &request, json, quiet, out, err, files_url).await;
     }
-    run_list_unified_to(
-        ctx, kind, limit, all, query, json, quiet, out, err, files_url,
-    )
-    .await
+    run_list_unified_to(ctx, request, json, quiet, out, err, files_url).await
 }
 
 pub(super) async fn run_upload_to<S: AccountStore>(
@@ -985,65 +908,25 @@ pub(super) fn should_emit_json(json_flag: bool, output_json_by_default: bool) ->
     json_flag || output_json_by_default
 }
 
-#[cfg(test)]
-pub(super) async fn run_list_to<S: AccountStore>(
-    client: &AuthClient<'_, S>,
-    limit: Option<u32>,
-    all: bool,
-    folder: Option<String>,
-    json: bool,
-    quiet: bool,
-    out: &mut impl Write,
-    err: &mut impl Write,
-    files_url: Option<&str>,
-) -> Result<()> {
-    run_list_items_to(
-        client,
-        DriveListKind::Files,
-        limit,
-        all,
-        &ListQuery {
-            parent: folder,
-            ..ListQuery::default()
-        },
-        json,
-        quiet,
-        out,
-        err,
-        files_url,
-    )
-    .await
-}
-
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_list_unified_to<S: AccountStore>(
     ctx: &CommandContext<'_, S>,
-    kind: DriveListKind,
-    limit: Option<u32>,
-    all: bool,
-    query: ListQuery,
+    request: DriveListRequest,
     json: bool,
     quiet: bool,
     out: &mut impl Write,
     err: &mut impl Write,
     files_url: Option<&str>,
 ) -> Result<()> {
-    let Some(parent_id) = query.parent.as_deref() else {
+    let Some(parent_id) = request.query.parent.as_deref() else {
         let client = AuthClient::from_config(ctx.config.clone(), ctx.store, ctx.account_override)?;
-        return run_list_items_to(
-            &client, kind, limit, all, &query, json, quiet, out, err, files_url,
-        )
-        .await;
+        return run_list_items_to(&client, &request, json, quiet, out, err, files_url).await;
     };
 
     let resource_key = resource_key("drive", parent_id);
     let mut files = collect_list_items_with_drive_unified_access(
         ctx,
         &resource_key,
-        kind,
-        limit,
-        all,
-        &query,
+        &request,
         quiet,
         err,
         files_url,
@@ -1051,126 +934,48 @@ pub(super) async fn run_list_unified_to<S: AccountStore>(
     .await
     .context("failed to list Google Drive files")?;
 
-    prepare_list_items(kind, &mut files);
+    prepare_list_items(request.kind, &mut files);
+    write_list_items(request.kind, &files, json, out)
+}
 
+pub(super) async fn run_list_items_to<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    request: &DriveListRequest,
+    json: bool,
+    quiet: bool,
+    out: &mut impl Write,
+    err: &mut impl Write,
+    files_url: Option<&str>,
+) -> Result<()> {
+    let mut files = collect_list_items(client, request, quiet, err, files_url).await?;
+    prepare_list_items(request.kind, &mut files);
+    write_list_items(request.kind, &files, json, out)
+}
+
+fn write_list_items(
+    kind: DriveListKind,
+    files: &[DriveFile],
+    json: bool,
+    out: &mut impl Write,
+) -> Result<()> {
     if json {
         match kind {
-            DriveListKind::Browse => write_browse_ndjson(&files, out)?,
+            DriveListKind::Browse => write_browse_ndjson(files, out)?,
             DriveListKind::Files
             | DriveListKind::Folders
             | DriveListKind::Docs
             | DriveListKind::Sheets
-            | DriveListKind::Slides => write_ndjson(&files, out)?,
+            | DriveListKind::Slides => write_ndjson(files, out)?,
         }
     } else {
         let mut wrote_table_header = false;
         match kind {
-            DriveListKind::Files => write_table(&files, out, &mut wrote_table_header)?,
-            DriveListKind::Folders => write_folder_table(&files, out, &mut wrote_table_header)?,
-            DriveListKind::Browse => write_browse_table(&files, out, &mut wrote_table_header)?,
-            DriveListKind::Docs => write_docs_table(&files, out, &mut wrote_table_header)?,
-            DriveListKind::Sheets => write_sheets_table(&files, out, &mut wrote_table_header)?,
-            DriveListKind::Slides => write_slides_table(&files, out, &mut wrote_table_header)?,
-        }
-    }
-
-    Ok(())
-}
-
-#[cfg(test)]
-pub(super) async fn run_folder_list_to<S: AccountStore>(
-    client: &AuthClient<'_, S>,
-    limit: Option<u32>,
-    all: bool,
-    parent: Option<String>,
-    json: bool,
-    quiet: bool,
-    out: &mut impl Write,
-    err: &mut impl Write,
-    files_url: Option<&str>,
-) -> Result<()> {
-    run_list_items_to(
-        client,
-        DriveListKind::Folders,
-        limit,
-        all,
-        &ListQuery {
-            parent,
-            ..ListQuery::default()
-        },
-        json,
-        quiet,
-        out,
-        err,
-        files_url,
-    )
-    .await
-}
-
-#[cfg(test)]
-pub(super) async fn run_ls_to<S: AccountStore>(
-    client: &AuthClient<'_, S>,
-    limit: Option<u32>,
-    all: bool,
-    folder: Option<String>,
-    json: bool,
-    quiet: bool,
-    out: &mut impl Write,
-    err: &mut impl Write,
-    files_url: Option<&str>,
-) -> Result<()> {
-    run_list_items_to(
-        client,
-        DriveListKind::Browse,
-        limit,
-        all,
-        &ListQuery {
-            parent: folder,
-            ..ListQuery::default()
-        },
-        json,
-        quiet,
-        out,
-        err,
-        files_url,
-    )
-    .await
-}
-
-async fn run_list_items_to<S: AccountStore>(
-    client: &AuthClient<'_, S>,
-    kind: DriveListKind,
-    limit: Option<u32>,
-    all: bool,
-    query: &ListQuery,
-    json: bool,
-    quiet: bool,
-    out: &mut impl Write,
-    err: &mut impl Write,
-    files_url: Option<&str>,
-) -> Result<()> {
-    let mut wrote_table_header = false;
-    let mut files =
-        collect_list_items(client, kind, limit, all, query, quiet, err, files_url).await?;
-    prepare_list_items(kind, &mut files);
-
-    if json {
-        match kind {
-            DriveListKind::Browse => write_browse_ndjson(&files, out)?,
-            DriveListKind::Files
-            | DriveListKind::Folders
-            | DriveListKind::Docs
-            | DriveListKind::Sheets
-            | DriveListKind::Slides => write_ndjson(&files, out)?,
-        }
-    } else {
-        match kind {
-            DriveListKind::Files => write_table(&files, out, &mut wrote_table_header)?,
-            DriveListKind::Folders => write_folder_table(&files, out, &mut wrote_table_header)?,
-            DriveListKind::Browse => write_browse_table(&files, out, &mut wrote_table_header)?,
-            DriveListKind::Docs => write_docs_table(&files, out, &mut wrote_table_header)?,
-            DriveListKind::Sheets => write_sheets_table(&files, out, &mut wrote_table_header)?,
-            DriveListKind::Slides => write_slides_table(&files, out, &mut wrote_table_header)?,
+            DriveListKind::Files => write_table(files, out, &mut wrote_table_header)?,
+            DriveListKind::Folders => write_folder_table(files, out, &mut wrote_table_header)?,
+            DriveListKind::Browse => write_browse_table(files, out, &mut wrote_table_header)?,
+            DriveListKind::Docs => write_docs_table(files, out, &mut wrote_table_header)?,
+            DriveListKind::Sheets => write_sheets_table(files, out, &mut wrote_table_header)?,
+            DriveListKind::Slides => write_slides_table(files, out, &mut wrote_table_header)?,
         }
     }
 
@@ -1620,14 +1425,10 @@ async fn download_as_account<S: AccountStore>(
     Ok(downloaded)
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn collect_list_items_with_drive_unified_access<S: AccountStore, W: Write>(
     ctx: &CommandContext<'_, S>,
     target_resource_key: &str,
-    kind: DriveListKind,
-    limit: Option<u32>,
-    all: bool,
-    query: &ListQuery,
+    request: &DriveListRequest,
     quiet: bool,
     err: &mut W,
     files_url: Option<&str>,
@@ -1641,7 +1442,7 @@ async fn collect_list_items_with_drive_unified_access<S: AccountStore, W: Write>
         |account| -> AccessFuture<'_, Vec<DriveFile>, DriveError> {
             let progress = progress.clone();
             Box::pin(collect_list_items_as_account(
-                ctx.config, ctx.store, kind, limit, all, query, quiet, progress, files_url, account,
+                ctx.config, ctx.store, request, quiet, progress, files_url, account,
             ))
         },
         is_target_access_failure,
@@ -1686,24 +1487,18 @@ impl<'a, W: Write> UnifiedDriveListProgress<'a, W> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn collect_list_items_as_account<S: AccountStore, W: Write>(
     config: &Config,
     store: &S,
-    kind: DriveListKind,
-    limit: Option<u32>,
-    all: bool,
-    query: &ListQuery,
+    request: &DriveListRequest,
     quiet: bool,
     progress: UnifiedDriveListProgress<'_, W>,
     files_url: Option<&str>,
     account: String,
 ) -> DriveResult<Vec<DriveFile>> {
     let client = AuthClient::from_config(config.clone(), store, Some(&account))?;
-    let files = collect_list_items_drive_error(
-        &client, kind, limit, all, query, quiet, progress, files_url,
-    )
-    .await?;
+    let files =
+        collect_list_items_drive_error(&client, request, quiet, progress, files_url).await?;
     Ok(files)
 }
 
@@ -1715,14 +1510,17 @@ fn prepare_list_items(kind: DriveListKind, files: &mut [DriveFile]) {
 
 async fn collect_list_items<S: AccountStore>(
     client: &AuthClient<'_, S>,
-    kind: DriveListKind,
-    limit: Option<u32>,
-    all: bool,
-    query: &ListQuery,
+    request: &DriveListRequest,
     quiet: bool,
     err: &mut impl Write,
     files_url: Option<&str>,
 ) -> Result<Vec<DriveFile>> {
+    let DriveListRequest {
+        kind,
+        limit,
+        all,
+        ref query,
+    } = *request;
     let mut remaining = requested_result_count(limit, all);
     let mut page_token = None;
     let mut total = 0_u32;
@@ -1761,14 +1559,17 @@ async fn collect_list_items<S: AccountStore>(
 
 async fn collect_list_items_drive_error<S: AccountStore, W: Write>(
     client: &AuthClient<'_, S>,
-    kind: DriveListKind,
-    limit: Option<u32>,
-    all: bool,
-    query: &ListQuery,
+    request: &DriveListRequest,
     quiet: bool,
     progress: UnifiedDriveListProgress<'_, W>,
     files_url: Option<&str>,
 ) -> DriveResult<Vec<DriveFile>> {
+    let DriveListRequest {
+        kind,
+        limit,
+        all,
+        ref query,
+    } = *request;
     let mut remaining = requested_result_count(limit, all);
     let mut page_token = None;
     let mut total = 0_u32;

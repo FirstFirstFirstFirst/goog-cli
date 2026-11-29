@@ -760,11 +760,9 @@ async fn run_ls_defaults_to_drive_root_and_renders_mixed_table() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    run_ls_to(
+    run_list_items_to(
         &client,
-        None,
-        false,
-        None,
+        &DriveListRequest::in_folder(DriveListKind::Browse, None, false, None),
         false,
         false,
         &mut out,
@@ -804,11 +802,14 @@ async fn run_ls_filters_to_folder_when_requested() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    run_ls_to(
+    run_list_items_to(
         &client,
-        None,
-        false,
-        Some("folder-123".into()),
+        &DriveListRequest::in_folder(
+            DriveListKind::Browse,
+            None,
+            false,
+            Some("folder-123".into()),
+        ),
         false,
         false,
         &mut out,
@@ -841,11 +842,9 @@ async fn run_ls_emits_ndjson_with_drive_native_mime_type_field() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    run_ls_to(
+    run_list_items_to(
         &client,
-        None,
-        false,
-        None,
+        &DriveListRequest::in_folder(DriveListKind::Browse, None, false, None),
         true,
         false,
         &mut out,
@@ -893,11 +892,9 @@ async fn run_ls_all_lists_following_pages_and_reports_progress() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    run_ls_to(
+    run_list_items_to(
         &client,
-        Some(2),
-        true,
-        None,
+        &DriveListRequest::in_folder(DriveListKind::Browse, Some(2), true, None),
         false,
         false,
         &mut out,
@@ -934,11 +931,9 @@ async fn run_list_uses_json_when_config_default_requests_json() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    run_list_to(
+    run_list_items_to(
         &client,
-        None,
-        false,
-        None,
+        &DriveListRequest::in_folder(DriveListKind::Files, None, false, None),
         true,
         false,
         &mut out,
@@ -977,11 +972,9 @@ async fn run_list_filters_to_folder_when_requested() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    run_list_to(
+    run_list_items_to(
         &client,
-        None,
-        false,
-        Some("folder-123".into()),
+        &DriveListRequest::in_folder(DriveListKind::Files, None, false, Some("folder-123".into())),
         false,
         false,
         &mut out,
@@ -1018,11 +1011,9 @@ async fn run_folder_list_defaults_to_drive_root() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    run_folder_list_to(
+    run_list_items_to(
         &client,
-        None,
-        false,
-        None,
+        &DriveListRequest::in_folder(DriveListKind::Folders, None, false, None),
         false,
         false,
         &mut out,
@@ -1060,11 +1051,14 @@ async fn run_folder_list_filters_to_parent_when_requested() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    run_folder_list_to(
+    run_list_items_to(
         &client,
-        None,
-        false,
-        Some("folder-123".into()),
+        &DriveListRequest::in_folder(
+            DriveListKind::Folders,
+            None,
+            false,
+            Some("folder-123".into()),
+        ),
         false,
         false,
         &mut out,
@@ -1101,11 +1095,9 @@ async fn run_folder_list_emits_ndjson_with_parent_ids() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    run_folder_list_to(
+    run_list_items_to(
         &client,
-        None,
-        false,
-        None,
+        &DriveListRequest::in_folder(DriveListKind::Folders, None, false, None),
         true,
         false,
         &mut out,
@@ -1155,11 +1147,9 @@ async fn run_folder_list_all_lists_following_pages_and_reports_progress() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    run_folder_list_to(
+    run_list_items_to(
         &client,
-        Some(2),
-        true,
-        None,
+        &DriveListRequest::in_folder(DriveListKind::Folders, Some(2), true, None),
         false,
         false,
         &mut out,
@@ -1211,11 +1201,9 @@ async fn run_list_all_lists_following_pages_and_reports_progress() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    run_list_to(
+    run_list_items_to(
         &client,
-        Some(2),
-        true,
-        None,
+        &DriveListRequest::in_folder(DriveListKind::Files, Some(2), true, None),
         false,
         false,
         &mut out,
@@ -1267,11 +1255,9 @@ async fn run_list_limit_can_span_multiple_pages_without_all() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    run_list_to(
+    run_list_items_to(
         &client,
-        Some(2),
-        false,
-        None,
+        &DriveListRequest::in_folder(DriveListKind::Files, Some(2), false, None),
         false,
         false,
         &mut out,
@@ -1303,11 +1289,9 @@ async fn run_list_returns_clear_error_for_not_found_response() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    let result = run_list_to(
+    let result = run_list_items_to(
         &client,
-        None,
-        false,
-        None,
+        &DriveListRequest::in_folder(DriveListKind::Files, None, false, None),
         false,
         false,
         &mut out,
@@ -1338,11 +1322,9 @@ async fn run_list_returns_clear_error_for_permission_denied_response() {
     let mut err = Vec::new();
     let files_url = format!("{}/drive/v3/files", server.uri());
 
-    let result = run_list_to(
+    let result = run_list_items_to(
         &client,
-        None,
-        false,
-        None,
+        &DriveListRequest::in_folder(DriveListKind::Files, None, false, None),
         false,
         false,
         &mut out,
@@ -1824,13 +1806,15 @@ async fn run_ls_files_without_target_stays_on_active_account_and_defaults_to_roo
 
     run_ls_command_to(
         &CommandContext::new(&config, &store, None, None),
-        DriveListKind::Files,
-        None,
-        false,
-        ListQuery {
-            parent: None,
-            name: None,
-            show_all: false,
+        DriveListRequest {
+            kind: DriveListKind::Files,
+            limit: None,
+            all: false,
+            query: ListQuery {
+                parent: None,
+                name: None,
+                show_all: false,
+            },
         },
         false,
         true,
@@ -1871,13 +1855,15 @@ async fn run_ls_show_all_includes_soft_deleted_items() {
 
     run_ls_command_to(
         &CommandContext::new(&config, &store, None, None),
-        DriveListKind::Files,
-        None,
-        false,
-        ListQuery {
-            parent: None,
-            name: None,
-            show_all: true,
+        DriveListRequest {
+            kind: DriveListKind::Files,
+            limit: None,
+            all: false,
+            query: ListQuery {
+                parent: None,
+                name: None,
+                show_all: true,
+            },
         },
         false,
         true,
@@ -1915,11 +1901,9 @@ async fn run_docs_list_excludes_trashed_documents() {
     let mut out = Vec::new();
     let mut err = Vec::new();
 
-    run_docs_list_command_to(
+    run_list_unified_to(
         &CommandContext::new(&multi_account_config(), &multi_account_store(), None, None),
-        None,
-        false,
-        None,
+        DriveListRequest::in_folder(DriveListKind::Docs, None, false, None),
         false,
         true,
         &mut out,
@@ -1944,11 +1928,9 @@ async fn run_sheets_list_excludes_trashed_spreadsheets() {
     let mut out = Vec::new();
     let mut err = Vec::new();
 
-    run_sheets_list_command_to(
+    run_list_unified_to(
         &CommandContext::new(&multi_account_config(), &multi_account_store(), None, None),
-        None,
-        false,
-        None,
+        DriveListRequest::in_folder(DriveListKind::Sheets, None, false, None),
         false,
         true,
         &mut out,
@@ -1973,16 +1955,19 @@ async fn run_slides_list_in_folder_excludes_trashed_presentations() {
     let mut out = Vec::new();
     let mut err = Vec::new();
 
-    run_slides_list_command_to(
+    run_list_unified_to(
         &CommandContext::new(
             &multi_account_config(),
             &multi_account_store(),
             Some("alice@example.com"),
             None,
         ),
-        None,
-        false,
-        Some("folder-123".into()),
+        DriveListRequest::in_folder(
+            DriveListKind::Slides,
+            None,
+            false,
+            Some("folder-123".into()),
+        ),
         false,
         true,
         &mut out,
@@ -2023,13 +2008,15 @@ async fn run_list_unified_tries_mapped_folder_before_active_account() {
 
     run_list_unified_to(
         &CommandContext::new(&config, &store, None, Some(&state_path)),
-        DriveListKind::Files,
-        None,
-        false,
-        ListQuery {
-            parent: Some("folder-123".into()),
-            name: None,
-            show_all: false,
+        DriveListRequest {
+            kind: DriveListKind::Files,
+            limit: None,
+            all: false,
+            query: ListQuery {
+                parent: Some("folder-123".into()),
+                name: None,
+                show_all: false,
+            },
         },
         false,
         true,
@@ -2073,13 +2060,15 @@ async fn run_ls_unified_browses_target_folder_with_mapped_account() {
 
     run_list_unified_to(
         &CommandContext::new(&config, &store, None, Some(&state_path)),
-        DriveListKind::Browse,
-        None,
-        false,
-        ListQuery {
-            parent: Some("folder-123".into()),
-            name: None,
-            show_all: false,
+        DriveListRequest {
+            kind: DriveListKind::Browse,
+            limit: None,
+            all: false,
+            query: ListQuery {
+                parent: Some("folder-123".into()),
+                name: None,
+                show_all: false,
+            },
         },
         false,
         true,
@@ -2137,13 +2126,15 @@ async fn run_folder_list_unified_does_not_fallback_for_explicit_account_but_maps
             Some("alice@example.com"),
             Some(&state_path),
         ),
-        DriveListKind::Folders,
-        None,
-        false,
-        ListQuery {
-            parent: Some("folder-123".into()),
-            name: None,
-            show_all: false,
+        DriveListRequest {
+            kind: DriveListKind::Folders,
+            limit: None,
+            all: false,
+            query: ListQuery {
+                parent: Some("folder-123".into()),
+                name: None,
+                show_all: false,
+            },
         },
         false,
         true,
@@ -2162,13 +2153,15 @@ async fn run_folder_list_unified_does_not_fallback_for_explicit_account_but_maps
     let mut mapped_err = Vec::new();
     run_list_unified_to(
         &CommandContext::new(&config, &store, Some("bob@example.com"), Some(&state_path)),
-        DriveListKind::Folders,
-        None,
-        false,
-        ListQuery {
-            parent: Some("folder-456".into()),
-            name: None,
-            show_all: false,
+        DriveListRequest {
+            kind: DriveListKind::Folders,
+            limit: None,
+            all: false,
+            query: ListQuery {
+                parent: Some("folder-456".into()),
+                name: None,
+                show_all: false,
+            },
         },
         false,
         true,
@@ -2422,13 +2415,15 @@ async fn run_list_unified_all_streams_progress_live_instead_of_buffering_until_d
     let ctx = CommandContext::new(&config, &store, None, Some(&state_path));
     let run_future = run_list_unified_to(
         &ctx,
-        DriveListKind::Browse,
-        Some(2),
-        true,
-        ListQuery {
-            parent: Some("root".into()),
-            name: None,
-            show_all: false,
+        DriveListRequest {
+            kind: DriveListKind::Browse,
+            limit: Some(2),
+            all: true,
+            query: ListQuery {
+                parent: Some("root".into()),
+                name: None,
+                show_all: false,
+            },
         },
         false,
         false,
@@ -2509,13 +2504,15 @@ async fn run_list_unified_all_keeps_progress_monotonic_after_mid_pagination_fall
 
     run_list_unified_to(
         &CommandContext::new(&config, &store, None, Some(&state_path)),
-        DriveListKind::Browse,
-        Some(2),
-        true,
-        ListQuery {
-            parent: Some("root".into()),
-            name: None,
-            show_all: false,
+        DriveListRequest {
+            kind: DriveListKind::Browse,
+            limit: Some(2),
+            all: true,
+            query: ListQuery {
+                parent: Some("root".into()),
+                name: None,
+                show_all: false,
+            },
         },
         false,
         false,
@@ -2564,13 +2561,15 @@ async fn run_ls_name_search_without_folder_searches_every_drive() {
 
     run_ls_command_to(
         &CommandContext::new(&test_config(), &store, None, None),
-        DriveListKind::Folders,
-        None,
-        false,
-        ListQuery {
-            parent: None,
-            name: Some("Client's notes".into()),
-            show_all: false,
+        DriveListRequest {
+            kind: DriveListKind::Folders,
+            limit: None,
+            all: false,
+            query: ListQuery {
+                parent: None,
+                name: Some("Client's notes".into()),
+                show_all: false,
+            },
         },
         false,
         true,
@@ -2612,13 +2611,15 @@ async fn run_ls_name_search_with_folder_stays_in_that_folder() {
 
     run_list_unified_to(
         &CommandContext::new(&test_config(), &store, None, Some(&state_path)),
-        DriveListKind::Browse,
-        None,
-        false,
-        ListQuery {
-            parent: Some("shared-drive-123".into()),
-            name: Some("Projects".into()),
-            show_all: false,
+        DriveListRequest {
+            kind: DriveListKind::Browse,
+            limit: None,
+            all: false,
+            query: ListQuery {
+                parent: Some("shared-drive-123".into()),
+                name: Some("Projects".into()),
+                show_all: false,
+            },
         },
         false,
         true,

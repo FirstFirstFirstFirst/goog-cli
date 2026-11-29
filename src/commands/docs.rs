@@ -441,11 +441,14 @@ pub fn run<S: AccountStore>(
             let json = super::drive::should_emit_json(json, output_json_by_default);
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
-            runtime.block_on(super::drive::run_docs_list_command_to(
+            runtime.block_on(super::drive::run_list_unified_to(
                 ctx,
-                limit,
-                all,
-                folder,
+                super::drive::DriveListRequest::in_folder(
+                    super::drive::DriveListKind::Docs,
+                    limit,
+                    all,
+                    folder,
+                ),
                 json,
                 quiet,
                 &mut std::io::stdout(),

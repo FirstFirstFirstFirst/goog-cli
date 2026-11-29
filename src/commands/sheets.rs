@@ -54,11 +54,14 @@ pub fn run<S: AccountStore>(
             all,
             folder,
             json,
-        } => run_with_runtime(super::drive::run_sheets_list_command_to(
+        } => run_with_runtime(super::drive::run_list_unified_to(
             ctx,
-            limit,
-            all,
-            folder,
+            super::drive::DriveListRequest::in_folder(
+                super::drive::DriveListKind::Sheets,
+                limit,
+                all,
+                folder,
+            ),
             super::drive::should_emit_json(json, output_json_by_default),
             quiet,
             &mut std::io::stdout(),
