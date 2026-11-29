@@ -3781,6 +3781,18 @@ fn mail_drafts_and_read_draft_parse() {
 }
 
 #[test]
+fn mail_discard_draft_parses() {
+    let cli = parse(&["mail", "discard-draft", "draft-123"]).unwrap();
+    match cli.command {
+        Command::Mail {
+            command: MailCommand::DiscardDraft { draft_id },
+        } => assert_eq!(draft_id, "draft-123"),
+        _ => panic!("unexpected parse result"),
+    }
+    assert!(parse(&["mail", "discard-draft"]).is_err());
+}
+
+#[test]
 fn mail_draft_create_and_edit_subcommands_are_removed() {
     assert!(parse(&[
         "mail",

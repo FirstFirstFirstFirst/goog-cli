@@ -449,6 +449,30 @@ impl GetDraftOptions {
 }
 
 #[derive(Debug, Clone)]
+pub struct DiscardDraftOptions {
+    pub draft_id: String,
+    drafts_url: String,
+}
+
+impl DiscardDraftOptions {
+    pub fn new(draft_id: impl Into<String>) -> Self {
+        Self {
+            draft_id: draft_id.into(),
+            drafts_url: GMAIL_DRAFTS_URL.to_string(),
+        }
+    }
+
+    pub(super) fn with_drafts_url(mut self, drafts_url: impl Into<String>) -> Self {
+        self.drafts_url = drafts_url.into();
+        self
+    }
+
+    fn request_url(&self) -> Result<Url, MailError> {
+        draft_url(&self.drafts_url, &self.draft_id)
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct ListDraftsOptions {
     pub page_size: u32,
     pub query: Option<String>,
@@ -792,6 +816,18 @@ pub async fn get_draft<S: AccountStore>(
         .await
         .map_err(MailError::Auth)?;
     parse_json_response(response).await
+}
+
+pub async fn discard_draft<S: AccountStore>(
+    client: &AuthClient<'_, S>,
+    options: &DiscardDraftOptions,
+) -> Result<(), MailError> {
+    let response = client
+        .send_with_scopes(client.delete(options.request_url()?), GMAIL_SCOPES)
+        .await
+        .map_err(MailError::Auth)?;
+    ensure_success_response(response).await?;
+    Ok(())
 }
 
 pub async fn list_drafts<S: AccountStore>(

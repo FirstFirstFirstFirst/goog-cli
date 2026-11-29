@@ -100,6 +100,7 @@ Read [Google Docs](references/docs.md) before Docs work.
 - `goog mail drafts` lists drafts or searches them with a Gmail query.
 - `goog mail read-draft` reads one draft by draft ID or Gmail URL, with its recipients, subject, body, attachment names, thread ID and Gmail link.
 - `goog mail draft` creates a draft, creates a reply draft in a message's thread with `--reply-to`, or edits an existing draft in place.
+- `goog mail discard-draft` discards a draft by draft ID or Gmail URL, as Discard draft does in Gmail. The draft cannot be recovered, so read it first and confirm it is the right one.
 
 Run `goog mail draft --help` before creating or changing a draft.
 goog never sends mail; leave sending to the user.
