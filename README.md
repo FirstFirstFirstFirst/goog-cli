@@ -251,6 +251,7 @@ goog docs map DOCUMENT_ID
 goog docs map DOCUMENT_ID --type images
 goog docs map DOCUMENT_ID --type tables
 goog docs map DOCUMENT_ID --heading "Summary"
+goog docs map DOCUMENT_ID --tab-id "Appendix"
 goog docs text search DOCUMENT_ID "quarterly plan"
 goog docs text replace DOCUMENT_ID --find "lazy dog" --replace "sleepy cat" --suggest
 goog docs text insert DOCUMENT_ID "Reviewed draft. " --at "before-text:The quick" --suggest
@@ -276,11 +277,17 @@ goog docs comment-create DOCUMENT_ID --text "Changed: rewrote for new hires." --
 goog docs comment-create DOCUMENT_ID --text "Kept as is." --quote "paragraph" --match 2
 goog docs comment-create DOCUMENT_ID --deleted "Prices were listed here." --text "Moved to the appendix." --quote "Pricing moved to the appendix."
 goog docs comment-create DOCUMENT_ID --text "New heading." --from-index 1 --to-index 14 --mention reviewer@example.com
+goog docs comment-create DOCUMENT_ID --text "Check this figure." --quote "revenue grew 12%" --tab-id "Appendix"
 goog docs comments DOCUMENT_ID --open
 goog docs comment-reply DOCUMENT_ID --comment-id COMMENT_ID --text "Updated as requested."
 goog docs comment-resolve DOCUMENT_ID --comment-id COMMENT_ID --text "Addressed."
 goog docs batch-update DOCUMENT_ID --requests ./requests.json
 ```
+
+`docs map`, `docs text search`, `docs text insert`, `docs text replace` and `docs comment-create` work on the document's first tab.
+Pass `--tab-id` with a tab ID or a tab title to work on another tab, including a child tab.
+A title matches exactly first, then ignoring case.
+When a title matches more than one tab, or no tab matches, the command stops and lists the tabs with their IDs.
 
 `docs comment-create` adds a comment anchored to Document text, the same way a comment added in the Docs editor is anchored.
 The text is highlighted, the comment card sits next to it in the margin, and the comments panel shows the quoted text.

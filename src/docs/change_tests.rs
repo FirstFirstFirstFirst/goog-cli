@@ -221,6 +221,7 @@ fn text_changes_build_native_requests_and_compatible_dry_run_preview() {
     let insert = prepare_insert_text_change(
         &document_map,
         &InsertTextCommand {
+            tab_id: None,
             document_id: "document-123".into(),
             text: "Hello ".into(),
             selector: InsertTextSelector::Index(9),
@@ -247,6 +248,7 @@ fn text_changes_build_native_requests_and_compatible_dry_run_preview() {
     let replace = prepare_replace_text_change(
         &document_map,
         &ReplaceTextCommand {
+            tab_id: None,
             document_id: "document-123".into(),
             old_text: "Plan".into(),
             new_text: "Strategy".into(),
@@ -875,6 +877,7 @@ fn edit_table_and_split_apply_style_requests_are_module_level_behavior() {
         document_id: Some("document-123".into()),
         title: Some("Table".into()),
         revision_id: Some("rev-table".into()),
+        tab_id: None,
         document_styles: Vec::new(),
         named_styles: Vec::new(),
         breaks: Vec::new(),
@@ -1237,6 +1240,7 @@ fn suggested_text_changes_set_suggest_write_mode_beside_the_revision_guard() {
     let insert = prepare_insert_text_change(
         &document_map,
         &InsertTextCommand {
+            tab_id: None,
             document_id: "document-123".into(),
             text: "Hello ".into(),
             selector: InsertTextSelector::Index(9),
@@ -1255,6 +1259,7 @@ fn suggested_text_changes_set_suggest_write_mode_beside_the_revision_guard() {
     let replace = prepare_replace_text_change(
         &document_map,
         &ReplaceTextCommand {
+            tab_id: None,
             document_id: "document-123".into(),
             old_text: "Plan".into(),
             new_text: "Strategy".into(),

@@ -23,6 +23,7 @@ pub(crate) struct InsertTextCommand {
     pub document_id: String,
     pub text: String,
     pub selector: InsertTextSelector,
+    pub tab_id: Option<String>,
     pub suggest: bool,
     pub dry_run: bool,
     pub json: bool,
@@ -36,6 +37,7 @@ pub(crate) struct ReplaceTextCommand {
     pub new_text: String,
     pub match_number: Option<usize>,
     pub all: bool,
+    pub tab_id: Option<String>,
     pub suggest: bool,
     pub dry_run: bool,
     pub json: bool,
@@ -284,6 +286,7 @@ pub(crate) struct CreateCommentCommand {
     pub document_id: String,
     pub content: String,
     pub selector: RangeSelector,
+    pub tab_id: Option<String>,
     pub dry_run: bool,
     pub json: bool,
     pub required_revision_id: Option<String>,
@@ -524,6 +527,7 @@ pub(crate) fn prepare_insert_text_change(
         &command.text,
         command.required_revision_id.as_deref(),
     );
+    scope_requests_to_selected_tab(&mut request_body, document_map, command.tab_id.as_deref());
     if command.suggest {
         set_request_body_suggest_write_mode(&mut request_body);
     }
@@ -559,6 +563,7 @@ pub(crate) fn prepare_replace_text_change(
         &command.new_text,
         command.required_revision_id.as_deref(),
     );
+    scope_requests_to_selected_tab(&mut request_body, document_map, command.tab_id.as_deref());
     if command.suggest {
         set_request_body_suggest_write_mode(&mut request_body);
     }
@@ -1786,7 +1791,7 @@ pub(crate) fn prepare_create_comment_change(
         );
     }
     let range = resolve_range_selector(document_map, &command.selector)?;
-    let request_body = request_body_with_revision(
+    let mut request_body = request_body_with_revision(
         vec![serde_json::json!({
             "insertComment": {
                 "range": docs_range(&range),
@@ -1795,6 +1800,7 @@ pub(crate) fn prepare_create_comment_change(
         })],
         command.required_revision_id.as_deref(),
     );
+    scope_requests_to_selected_tab(&mut request_body, document_map, command.tab_id.as_deref());
     Ok(PreparedDocsChange::HighLevel(DocsHighLevelChange {
         revision_id: document_map.revision_id.clone(),
         location: None,
@@ -1854,6 +1860,40 @@ fn insert_text_request_body(
         })],
         required_revision_id,
     )
+}
+
+fn scope_requests_to_selected_tab(
+    request_body: &mut serde_json::Value,
+    document_map: &DocumentMap,
+    selected_tab: Option<&str>,
+) {
+    if selected_tab.is_none() {
+        return;
+    }
+    let Some(tab_id) = document_map.tab_id.as_deref() else {
+        return;
+    };
+    let Some(requests) = request_body
+        .get_mut("requests")
+        .and_then(serde_json::Value::as_array_mut)
+    else {
+        return;
+    };
+    for request in requests
+        .iter_mut()
+        .filter_map(serde_json::Value::as_object_mut)
+        .flat_map(|request| request.values_mut())
+        .filter_map(serde_json::Value::as_object_mut)
+    {
+        for field in ["location", "range"] {
+            if let Some(target) = request
+                .get_mut(field)
+                .and_then(serde_json::Value::as_object_mut)
+            {
+                target.insert("tabId".into(), serde_json::json!(tab_id));
+            }
+        }
+    }
 }
 
 pub(crate) fn request_body_with_revision(

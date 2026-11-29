@@ -2463,6 +2463,9 @@ Notes:
     Map {
         /// Document ID or URL to map
         document_id: String,
+        /// Document tab ID or title; defaults to the first tab
+        #[arg(long, value_name = "TAB")]
+        tab_id: Option<String>,
         /// Type of map entries to show
         #[arg(long = "type", value_enum, default_value_t = DocsMapType::All)]
         type_: DocsMapType,
@@ -2548,6 +2551,9 @@ Notes:
     CommentCreate {
         /// Document ID or URL to comment on
         document_id: String,
+        /// Document tab ID or title; defaults to the first tab
+        #[arg(long, value_name = "TAB")]
+        tab_id: Option<String>,
         /// Comment text
         #[arg(long, required_unless_present = "deleted")]
         text: Option<String>,
@@ -2978,6 +2984,9 @@ pub enum DocsTextCommand {
         document_id: String,
         /// Text to find
         text: String,
+        /// Document tab ID or title; defaults to the first tab
+        #[arg(long, value_name = "TAB")]
+        tab_id: Option<String>,
         /// Emit structured JSON
         #[arg(long)]
         json: bool,
@@ -2992,6 +3001,9 @@ pub enum DocsTextCommand {
         /// Insert location selector
         #[arg(long, value_name = "SELECTOR")]
         at: String,
+        /// Document tab ID or title; defaults to the first tab
+        #[arg(long, value_name = "TAB")]
+        tab_id: Option<String>,
         /// Write the insertion as a suggestion that editors accept or reject
         #[arg(long)]
         suggest: bool,
@@ -3022,6 +3034,9 @@ pub enum DocsTextCommand {
         /// Replace every text match
         #[arg(long)]
         all: bool,
+        /// Document tab ID or title; defaults to the first tab
+        #[arg(long, value_name = "TAB")]
+        tab_id: Option<String>,
         /// Write the replacement as a suggestion that editors accept or reject
         #[arg(long)]
         suggest: bool,
