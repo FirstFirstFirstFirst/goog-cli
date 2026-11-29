@@ -9151,11 +9151,8 @@ async fn run_chart(
     let mut out = Vec::new();
     charts::run_chart_unified_to(
         charts::SheetsChartTarget {
-            config: &config,
-            store: &store,
-            account_override: None,
+            ctx: CommandContext::new(&config, &store, None, Some(&state_path)),
             spreadsheets_url: Some(&spreadsheets_url),
-            state_path: Some(&state_path),
         },
         command,
         output_json_by_default,

@@ -7435,12 +7435,9 @@ fn suggestion_target<'a>(
     state_path: &'a std::path::Path,
 ) -> DocsUnifiedTarget<'a, MemoryStore> {
     DocsUnifiedTarget {
-        config,
-        store,
-        account_override: None,
+        ctx: CommandContext::new(config, store, None, Some(state_path)),
         document_id: "document-123".into(),
         documents_url: Some(documents_url),
-        state_path: Some(state_path),
     }
 }
 
@@ -7792,11 +7789,8 @@ async fn run_create_markdown_creates_tabs_then_content_then_footnote_text() {
 
     run_create_markdown_unified_to(
         MarkdownTarget {
-            config: &config,
-            store: &store,
-            account_override: Some("alice@example.com"),
+            ctx: CommandContext::new(&config, &store, Some("alice@example.com"), Some(&state_path)),
             documents_url: Some(&documents_url),
-            state_path: Some(&state_path),
         },
         CreateMarkdownCommand {
             title: "Notes".into(),

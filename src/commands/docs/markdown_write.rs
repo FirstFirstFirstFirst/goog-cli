@@ -1,13 +1,11 @@
 use crate::commands::CommandContext;
 use std::io::{Read, Write};
-use std::path::Path;
 
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 
 use crate::auth::account::AccountStore;
 use crate::auth::client::AuthClient;
-use crate::auth::config::Config;
 use crate::auth::state::resource_key;
 use crate::docs::change::{
     prepare_insert_markdown_change, prepare_replace_markdown_change, InsertMarkdownCommand,
@@ -55,11 +53,8 @@ pub(crate) fn write_markdown_warnings(
 }
 
 pub(crate) struct MarkdownTarget<'a, S: AccountStore> {
-    pub config: &'a Config,
-    pub store: &'a S,
-    pub account_override: Option<&'a str>,
+    pub ctx: CommandContext<'a, S>,
     pub documents_url: Option<&'a str>,
-    pub state_path: Option<&'a Path>,
 }
 
 pub(crate) async fn run_insert_markdown_unified_to<S: AccountStore>(
@@ -69,12 +64,7 @@ pub(crate) async fn run_insert_markdown_unified_to<S: AccountStore>(
     err: &mut impl Write,
 ) -> Result<()> {
     let document_map = get_tab_document_map_unified(
-        &CommandContext::new(
-            target.config,
-            target.store,
-            target.account_override,
-            target.state_path,
-        ),
+        &target.ctx,
         command.document_id.clone(),
         command.tab_id.as_deref(),
         target.documents_url,
@@ -83,12 +73,7 @@ pub(crate) async fn run_insert_markdown_unified_to<S: AccountStore>(
     let change = prepare_insert_markdown_change(&document_map, &command)?;
     write_markdown_warnings(err, &command.markdown.warnings)?;
     apply_or_preview_docs_change_unified(
-        &CommandContext::new(
-            target.config,
-            target.store,
-            target.account_override,
-            target.state_path,
-        ),
+        &target.ctx,
         command.document_id,
         change,
         command.dry_run,
@@ -106,12 +91,7 @@ pub(crate) async fn run_replace_markdown_unified_to<S: AccountStore>(
     err: &mut impl Write,
 ) -> Result<()> {
     let document_map = get_tab_document_map_unified(
-        &CommandContext::new(
-            target.config,
-            target.store,
-            target.account_override,
-            target.state_path,
-        ),
+        &target.ctx,
         command.document_id.clone(),
         command.tab_id.as_deref(),
         target.documents_url,
@@ -120,12 +100,7 @@ pub(crate) async fn run_replace_markdown_unified_to<S: AccountStore>(
     let change = prepare_replace_markdown_change(&document_map, &command)?;
     write_markdown_warnings(err, &command.markdown.warnings)?;
     apply_or_preview_docs_change_unified(
-        &CommandContext::new(
-            target.config,
-            target.store,
-            target.account_override,
-            target.state_path,
-        ),
+        &target.ctx,
         command.document_id,
         change,
         command.dry_run,
@@ -175,12 +150,7 @@ async fn create_blank_document<S: AccountStore>(
             folder.clone(),
         );
         let file = crate::commands::drive::create_file_with_drive_unified_access(
-            &CommandContext::new(
-                target.config,
-                target.store,
-                target.account_override,
-                target.state_path,
-            ),
+            &target.ctx,
             &resource_key("drive", folder),
             &options,
         )
@@ -188,8 +158,11 @@ async fn create_blank_document<S: AccountStore>(
         .context("failed to create Google Docs Document")?;
         return Ok(file.id);
     }
-    let client =
-        AuthClient::from_config(target.config.clone(), target.store, target.account_override)?;
+    let client = AuthClient::from_config(
+        target.ctx.config.clone(),
+        target.ctx.store,
+        target.ctx.account_override,
+    )?;
     let mut options = CreateDocumentOptions::new(command.title.clone());
     if let Some(documents_url) = target.documents_url {
         options = options.with_documents_url(documents_url);
@@ -235,12 +208,7 @@ async fn fill_new_document<S: AccountStore>(
     let change =
         PreparedDocsChange::Markdown(MarkdownDocsChange::for_new_document(write, markdown));
     apply_docs_change_requests_unified(
-        &CommandContext::new(
-            target.config,
-            target.store,
-            target.account_override,
-            target.state_path,
-        ),
+        &target.ctx,
         document_id.to_string(),
         change,
         target.documents_url,
@@ -255,12 +223,7 @@ async fn create_tabs<S: AccountStore>(
     paths: &[Vec<String>],
 ) -> Result<Vec<String>> {
     let (document, _) = get_document_unified_with_account(
-        &CommandContext::new(
-            target.config,
-            target.store,
-            target.account_override,
-            target.state_path,
-        ),
+        &target.ctx,
         document_id.to_string(),
         target.documents_url,
     )
@@ -302,12 +265,7 @@ async fn create_tabs<S: AccountStore>(
             target.documents_url,
         );
         let response = run_with_docs_unified_access(
-            &CommandContext::new(
-                target.config,
-                target.store,
-                target.account_override,
-                target.state_path,
-            ),
+            &target.ctx,
             &resource_key("docs", document_id),
             DocsAccessAttempt::BatchUpdate(&options),
         )

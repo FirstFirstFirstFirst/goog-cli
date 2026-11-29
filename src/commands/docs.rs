@@ -465,7 +465,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_create_markdown_unified_to(
-                markdown_target(config, store, account_override),
+                markdown_target(ctx),
                 CreateMarkdownCommand {
                     title,
                     folder,
@@ -682,7 +682,7 @@ pub fn run<S: AccountStore>(
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             if let Some(markdown) = markdown {
                 return runtime.block_on(run_insert_markdown_unified_to(
-                    markdown_target(config, store, account_override),
+                    markdown_target(ctx),
                     InsertMarkdownCommand {
                         document_id,
                         markdown: read_markdown_source(&markdown)?,
@@ -753,7 +753,7 @@ pub fn run<S: AccountStore>(
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             if let Some(markdown) = markdown {
                 return runtime.block_on(run_replace_markdown_unified_to(
-                    markdown_target(config, store, account_override),
+                    markdown_target(ctx),
                     ReplaceMarkdownCommand {
                         document_id,
                         markdown: read_markdown_source(&markdown)?,
@@ -1372,7 +1372,7 @@ pub fn run<S: AccountStore>(
             let runtime =
                 tokio::runtime::Runtime::new().context("failed to start async runtime")?;
             runtime.block_on(run_list_suggestions_unified_to(
-                docs_unified_target(config, store, account_override, document_id),
+                docs_unified_target(ctx, document_id),
                 open,
                 &mut std::io::stdout(),
             ))
@@ -1382,7 +1382,7 @@ pub fn run<S: AccountStore>(
             suggestion_ids,
             all,
         } => run_suggestion_action_command(
-            docs_unified_target(config, store, account_override, document_id),
+            docs_unified_target(ctx, document_id),
             SuggestionAction::Accept,
             SuggestionSelection::from_flags(suggestion_ids, all)?,
         ),
@@ -1391,7 +1391,7 @@ pub fn run<S: AccountStore>(
             suggestion_ids,
             all,
         } => run_suggestion_action_command(
-            docs_unified_target(config, store, account_override, document_id),
+            docs_unified_target(ctx, document_id),
             SuggestionAction::Reject,
             SuggestionSelection::from_flags(suggestion_ids, all)?,
         ),
@@ -1399,7 +1399,7 @@ pub fn run<S: AccountStore>(
             document_id,
             suggestion_ids,
         } => run_suggestion_action_command(
-            docs_unified_target(config, store, account_override, document_id),
+            docs_unified_target(ctx, document_id),
             SuggestionAction::Delete,
             SuggestionSelection::from_flags(suggestion_ids, false)?,
         ),
@@ -1647,17 +1647,10 @@ fn run_style_command<S: AccountStore>(
     }
 }
 
-fn markdown_target<'a, S: AccountStore>(
-    config: &'a Config,
-    store: &'a S,
-    account_override: Option<&'a str>,
-) -> MarkdownTarget<'a, S> {
+fn markdown_target<'a, S: AccountStore>(ctx: &CommandContext<'a, S>) -> MarkdownTarget<'a, S> {
     MarkdownTarget {
-        config,
-        store,
-        account_override,
+        ctx: *ctx,
         documents_url: None,
-        state_path: None,
     }
 }
 
@@ -1686,18 +1679,13 @@ fn replace_target(
 }
 
 fn docs_unified_target<'a, S: AccountStore>(
-    config: &'a Config,
-    store: &'a S,
-    account_override: Option<&'a str>,
+    ctx: &CommandContext<'a, S>,
     document_id: String,
 ) -> DocsUnifiedTarget<'a, S> {
     DocsUnifiedTarget {
-        config,
-        store,
-        account_override,
+        ctx: *ctx,
         document_id,
         documents_url: None,
-        state_path: None,
     }
 }
 

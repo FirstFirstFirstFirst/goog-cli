@@ -198,11 +198,8 @@ pub fn run<S: AccountStore>(
         )),
         SheetsCommand::Chart { command } => run_with_runtime(charts::run_chart_unified_to(
             charts::SheetsChartTarget {
-                config,
-                store,
-                account_override,
+                ctx: *ctx,
                 spreadsheets_url: None,
-                state_path: None,
             },
             command,
             output_json_by_default,
