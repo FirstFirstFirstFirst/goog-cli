@@ -1203,215 +1203,7 @@ pub fn run<S: AccountStore>(
                 None,
             ))
         }
-        DocsCommand::Style {
-            command:
-                DocsStyleCommand::Apply {
-                    document_id,
-                    from_index,
-                    to_index,
-                    segment_id,
-                    entry,
-                    page,
-                    line,
-                    text,
-                    match_number,
-                    bold,
-                    italic,
-                    underline,
-                    font_size,
-                    font_family,
-                    foreground_color,
-                    link_heading_id,
-                    alignment,
-                    direction,
-                    space_above,
-                    space_below,
-                    line_spacing,
-                    spacing_mode,
-                    indent_start,
-                    indent_end,
-                    indent_first_line,
-                    keep_with_next,
-                    keep_lines_together,
-                    avoid_widow_and_orphan,
-                    page_break_before,
-                    heading,
-                    style_json,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                    no_cached_style,
-                },
-        } => {
-            let selector =
-                range_selector(from_index, to_index, entry, page, line, text, match_number)?;
-            let runtime =
-                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
-            runtime.block_on(run_apply_styles_unified_to(
-                ctx,
-                ApplyStylesCommand {
-                    document_id,
-                    selector,
-                    segment_id: segment_id.map(|segment_id| *segment_id),
-                    bold,
-                    italic,
-                    underline,
-                    font_size,
-                    font_family,
-                    foreground_color,
-                    link_heading_id: link_heading_id.map(|heading_id| *heading_id),
-                    alignment,
-                    direction,
-                    space_above,
-                    space_below,
-                    line_spacing,
-                    spacing_mode,
-                    indent_start,
-                    indent_end,
-                    indent_first_line,
-                    keep_with_next,
-                    keep_lines_together,
-                    avoid_widow_and_orphan,
-                    page_break_before,
-                    heading,
-                    style_json: style_json.map(|style_json| *style_json),
-                    dry_run,
-                    json,
-                    required_revision_id: required_revision_id
-                        .map(|required_revision_id| *required_revision_id),
-                    no_auto_style: no_cached_style,
-                },
-                &mut std::io::stdout(),
-                None,
-                None,
-            ))
-        }
-        DocsCommand::Style {
-            command:
-                DocsStyleCommand::Named {
-                    document_id,
-                    named_style,
-                    style_json,
-                    tab_id,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-        } => {
-            let runtime =
-                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
-            runtime.block_on(run_update_named_style_unified_to(
-                ctx,
-                UpdateNamedStyleCommand {
-                    document_id,
-                    named_style,
-                    style_json: *style_json,
-                    tab_id,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-                &mut std::io::stdout(),
-                None,
-            ))
-        }
-        DocsCommand::Style {
-            command:
-                DocsStyleCommand::CopyNamed {
-                    source_document_id,
-                    target_document_id,
-                    source_tab_id,
-                    target_tab_id,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-        } => {
-            let runtime =
-                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
-            runtime.block_on(run_copy_named_styles_unified_to(
-                ctx,
-                CopyNamedStylesCommand {
-                    source_document_id,
-                    target_document_id,
-                    source_tab_id,
-                    target_tab_id,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-                &mut std::io::stdout(),
-                None,
-            ))
-        }
-        DocsCommand::Style {
-            command:
-                DocsStyleCommand::Page {
-                    document_id,
-                    page_width,
-                    page_height,
-                    margin_top,
-                    margin_bottom,
-                    margin_left,
-                    margin_right,
-                    margin_header,
-                    margin_footer,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-        } => {
-            let runtime =
-                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
-            runtime.block_on(run_configure_page_unified_to(
-                ctx,
-                ConfigurePageCommand {
-                    document_id,
-                    page_width,
-                    page_height,
-                    margin_top,
-                    margin_bottom,
-                    margin_left,
-                    margin_right,
-                    margin_header,
-                    margin_footer,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-                &mut std::io::stdout(),
-                None,
-            ))
-        }
-        DocsCommand::Style {
-            command:
-                DocsStyleCommand::CopyPage {
-                    source_document_id,
-                    target_document_id,
-                    source_tab_id,
-                    target_tab_id,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-        } => {
-            let runtime =
-                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
-            runtime.block_on(run_copy_page_style_unified_to(
-                ctx,
-                CopyPageStyleCommand {
-                    source_document_id,
-                    target_document_id,
-                    source_tab_id,
-                    target_tab_id,
-                    dry_run,
-                    json,
-                    required_revision_id,
-                },
-                &mut std::io::stdout(),
-                None,
-            ))
-        }
+        DocsCommand::Style { command } => run_style_command(ctx, *command),
         DocsCommand::ListFormat {
             command:
                 crate::cli::DocsListCommand::Apply {
@@ -1647,9 +1439,211 @@ pub fn run<S: AccountStore>(
                 None,
             ))
         }
-        DocsCommand::Style {
-            command: DocsStyleCommand::Template { document_id, json },
-        } => run_show_style_template(&document_id, json, &mut std::io::stdout(), None),
+    }
+}
+
+fn run_style_command<S: AccountStore>(
+    ctx: &CommandContext<'_, S>,
+    command: DocsStyleCommand,
+) -> Result<()> {
+    match command {
+        DocsStyleCommand::Apply {
+            document_id,
+            from_index,
+            to_index,
+            segment_id,
+            entry,
+            page,
+            line,
+            text,
+            match_number,
+            bold,
+            italic,
+            underline,
+            font_size,
+            font_family,
+            foreground_color,
+            link_heading_id,
+            alignment,
+            direction,
+            space_above,
+            space_below,
+            line_spacing,
+            spacing_mode,
+            indent_start,
+            indent_end,
+            indent_first_line,
+            keep_with_next,
+            keep_lines_together,
+            avoid_widow_and_orphan,
+            page_break_before,
+            heading,
+            style_json,
+            dry_run,
+            json,
+            required_revision_id,
+            no_cached_style,
+        } => {
+            let selector =
+                range_selector(from_index, to_index, entry, page, line, text, match_number)?;
+            let runtime =
+                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            runtime.block_on(run_apply_styles_unified_to(
+                ctx,
+                ApplyStylesCommand {
+                    document_id,
+                    selector,
+                    segment_id: segment_id.map(|segment_id| *segment_id),
+                    bold,
+                    italic,
+                    underline,
+                    font_size,
+                    font_family,
+                    foreground_color,
+                    link_heading_id: link_heading_id.map(|heading_id| *heading_id),
+                    alignment,
+                    direction,
+                    space_above,
+                    space_below,
+                    line_spacing,
+                    spacing_mode,
+                    indent_start,
+                    indent_end,
+                    indent_first_line,
+                    keep_with_next,
+                    keep_lines_together,
+                    avoid_widow_and_orphan,
+                    page_break_before,
+                    heading,
+                    style_json: style_json.map(|style_json| *style_json),
+                    dry_run,
+                    json,
+                    required_revision_id: required_revision_id
+                        .map(|required_revision_id| *required_revision_id),
+                    no_auto_style: no_cached_style,
+                },
+                &mut std::io::stdout(),
+                None,
+                None,
+            ))
+        }
+        DocsStyleCommand::Named {
+            document_id,
+            named_style,
+            style_json,
+            tab_id,
+            dry_run,
+            json,
+            required_revision_id,
+        } => {
+            let runtime =
+                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            runtime.block_on(run_update_named_style_unified_to(
+                ctx,
+                UpdateNamedStyleCommand {
+                    document_id,
+                    named_style,
+                    style_json: *style_json,
+                    tab_id,
+                    dry_run,
+                    json,
+                    required_revision_id,
+                },
+                &mut std::io::stdout(),
+                None,
+            ))
+        }
+        DocsStyleCommand::CopyNamed {
+            source_document_id,
+            target_document_id,
+            source_tab_id,
+            target_tab_id,
+            dry_run,
+            json,
+            required_revision_id,
+        } => {
+            let runtime =
+                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            runtime.block_on(run_copy_named_styles_unified_to(
+                ctx,
+                CopyNamedStylesCommand {
+                    source_document_id,
+                    target_document_id,
+                    source_tab_id,
+                    target_tab_id,
+                    dry_run,
+                    json,
+                    required_revision_id,
+                },
+                &mut std::io::stdout(),
+                None,
+            ))
+        }
+        DocsStyleCommand::Page {
+            document_id,
+            page_width,
+            page_height,
+            margin_top,
+            margin_bottom,
+            margin_left,
+            margin_right,
+            margin_header,
+            margin_footer,
+            dry_run,
+            json,
+            required_revision_id,
+        } => {
+            let runtime =
+                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            runtime.block_on(run_configure_page_unified_to(
+                ctx,
+                ConfigurePageCommand {
+                    document_id,
+                    page_width,
+                    page_height,
+                    margin_top,
+                    margin_bottom,
+                    margin_left,
+                    margin_right,
+                    margin_header,
+                    margin_footer,
+                    dry_run,
+                    json,
+                    required_revision_id,
+                },
+                &mut std::io::stdout(),
+                None,
+            ))
+        }
+        DocsStyleCommand::CopyPage {
+            source_document_id,
+            target_document_id,
+            source_tab_id,
+            target_tab_id,
+            dry_run,
+            json,
+            required_revision_id,
+        } => {
+            let runtime =
+                tokio::runtime::Runtime::new().context("failed to start async runtime")?;
+            runtime.block_on(run_copy_page_style_unified_to(
+                ctx,
+                CopyPageStyleCommand {
+                    source_document_id,
+                    target_document_id,
+                    source_tab_id,
+                    target_tab_id,
+                    dry_run,
+                    json,
+                    required_revision_id,
+                },
+                &mut std::io::stdout(),
+                None,
+            ))
+        }
+        DocsStyleCommand::Template { document_id, json } => {
+            run_show_style_template(&document_id, json, &mut std::io::stdout(), None)
+        }
     }
 }
 

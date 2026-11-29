@@ -66,7 +66,7 @@ pub fn run<S: AccountStore>(
             let mut stdin = std::io::stdin();
             run_with_runtime(run_events_command_to(
                 ctx,
-                command,
+                *command,
                 &mut stdin,
                 output_json_by_default,
                 &mut std::io::stdout(),

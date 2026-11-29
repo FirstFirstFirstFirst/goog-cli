@@ -1554,7 +1554,7 @@ pub enum CalendarCommand {
     /// List, create, import, update, move, quick-add, or delete Google Calendar events
     Events {
         #[command(subcommand)]
-        command: CalendarEventsCommand,
+        command: Box<CalendarEventsCommand>,
     },
     /// Query free/busy windows across calendars
     Freebusy {
@@ -2313,7 +2313,7 @@ impl DocsCommand {
             DocsCommand::ListFormat { command } => match command {
                 DocsListCommand::Apply { document_id, .. } => document_id,
             },
-            DocsCommand::Style { command } => match command {
+            DocsCommand::Style { command } => match command.as_mut() {
                 DocsStyleCommand::Apply { document_id, .. }
                 | DocsStyleCommand::Named { document_id, .. }
                 | DocsStyleCommand::Page { document_id, .. }
@@ -2622,7 +2622,7 @@ Notes:
     /// Apply or inspect document styles
     Style {
         #[command(subcommand)]
-        command: DocsStyleCommand,
+        command: Box<DocsStyleCommand>,
     },
     /// Apply document list formatting
     ListFormat {
