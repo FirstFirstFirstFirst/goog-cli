@@ -1863,6 +1863,110 @@ async fn run_ls_show_all_includes_soft_deleted_items() {
     assert!(err.is_empty());
 }
 
+async fn mount_trashed_false_list(server: &MockServer, expected_query: &str) {
+    Mock::given(method("GET"))
+        .and(path("/drive/v3/files"))
+        .and(header("authorization", "Bearer alice-access"))
+        .and(query_param("q", expected_query))
+        .respond_with(ResponseTemplate::new(200).set_body_string(SINGLE_PAGE_RESPONSE))
+        .expect(1)
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn run_docs_list_excludes_trashed_documents() {
+    let server = MockServer::start().await;
+    mount_trashed_false_list(
+        &server,
+        "mimeType = 'application/vnd.google-apps.document' and trashed = false",
+    )
+    .await;
+    let files_url = format!("{}/drive/v3/files", server.uri());
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+
+    run_docs_list_command_to(
+        &multi_account_config(),
+        &multi_account_store(),
+        None,
+        None,
+        false,
+        None,
+        false,
+        true,
+        &mut out,
+        &mut err,
+        Some(&files_url),
+    )
+    .await
+    .unwrap();
+
+    assert!(String::from_utf8(out).unwrap().contains("Roadmap\tfile-1"));
+}
+
+#[tokio::test]
+async fn run_sheets_list_excludes_trashed_spreadsheets() {
+    let server = MockServer::start().await;
+    mount_trashed_false_list(
+        &server,
+        "mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false",
+    )
+    .await;
+    let files_url = format!("{}/drive/v3/files", server.uri());
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+
+    run_sheets_list_command_to(
+        &multi_account_config(),
+        &multi_account_store(),
+        None,
+        None,
+        false,
+        None,
+        false,
+        true,
+        &mut out,
+        &mut err,
+        Some(&files_url),
+    )
+    .await
+    .unwrap();
+
+    assert!(String::from_utf8(out).unwrap().contains("Roadmap\tfile-1"));
+}
+
+#[tokio::test]
+async fn run_slides_list_in_folder_excludes_trashed_presentations() {
+    let server = MockServer::start().await;
+    mount_trashed_false_list(
+        &server,
+        "'folder-123' in parents and mimeType = 'application/vnd.google-apps.presentation' and trashed = false",
+    )
+    .await;
+    let files_url = format!("{}/drive/v3/files", server.uri());
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+
+    run_slides_list_command_to(
+        &multi_account_config(),
+        &multi_account_store(),
+        Some("alice@example.com"),
+        None,
+        false,
+        Some("folder-123".into()),
+        false,
+        true,
+        &mut out,
+        &mut err,
+        Some(&files_url),
+    )
+    .await
+    .unwrap();
+
+    assert!(String::from_utf8(out).unwrap().contains("Roadmap\tfile-1"));
+}
+
 #[tokio::test]
 async fn run_list_unified_tries_mapped_folder_before_active_account() {
     let server = MockServer::start().await;
